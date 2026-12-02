@@ -20,13 +20,12 @@ jobs:
 
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
-
       - name: Dar permisos a Gradle
         working-directory: SportsAI
         run: chmod +x gradlew
 
       - name: Crear APK
-        working-directory: SportsAI
+        
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Guardar APK
