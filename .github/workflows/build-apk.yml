@@ -8,7 +8,7 @@ on:
       - principal
 
 jobs:
-  construir:
+  build:
     runs-on: ubuntu-latest
 
     steps:
@@ -24,17 +24,21 @@ jobs:
       - name: Buscar Gradle
         run: |
           GRADLEW=$(find . -type f -name gradlew | head -n 1)
+
           if [ -z "$GRADLEW" ]; then
             echo "No se encuentra gradlew"
             exit 1
           fi
+
           PROJECT_DIR=$(dirname "$GRADLEW")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           chmod +x "$GRADLEW"
 
+          
       - name: Crear APK
-        run: ./gradlew --no-daemon assembleDebug
-        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew --no-daemon assembleDebug
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
@@ -42,3 +46,14 @@ jobs:
           name: SportsAlpro-APK
           path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
+        
+          
+  
+      
+
+      
+        
+      
+        
+          
+        
