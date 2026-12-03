@@ -3,6 +3,9 @@ name: Crear APK Android
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - principal
 
 jobs:
   construir:
@@ -18,19 +21,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Dar permisos a Gradle
-        working-directory: SportsAI
-        run: chmod +x gradlew
+      - name: Buscar Gradle
+        run: |
+          GRADLEW=$(find . -type f -name gradlew | head -n 1)
+          if [ -z "$GRADLEW" ]; then
+            echo "No se encuentra gradlew"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          chmod +x "$GRADLEW"
 
       - name: Crear APK
-        
         run: ./gradlew --no-daemon assembleDebug
+        working-directory: ${{ env.PROJECT_DIR }}
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
-          name: SportsAI-APK 
-          path: SportsAI/app/build/outputs/apk/debug/app-debug.apk
-          
+          name: SportsAlpro-APK
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
