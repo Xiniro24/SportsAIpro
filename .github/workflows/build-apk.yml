@@ -17,58 +17,25 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Preparar proyecto Android
-        run: |
-          set -e
-          mkdir -p "$RUNNER_TEMP/sportsai-project"
-          ZIP_FILE=$(find . -maxdepth 3 -type f -name '*.zip' | head -n 1)
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Descomprimiendo $ZIP_FILE"
-            unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/sportsai-project"
-          else
-            echo "No hay ZIP; se utilizará el contenido del repositorio."
-            cp -R . "$RUNNER_TEMP/sportsai-project/"
-          fi
-          GRADLEW=$(find "$RUNNER_TEMP/sportsai-project" -type f -name gradlew | head -n 1)
-          if [ -n "$GRADLEW" ]; then
-            PROJECT_DIR=$(dirname "$GRADLEW")
-            chmod +x "$GRADLEW"
-            echo "BUILD_COMMAND=$GRADLEW" >> "$GITHUB_ENV"
-            echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          else
-            SETTINGS=$(find "$RUNNER_TEMP/sportsai-project" -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-            if [ -z "$SETTINGS" ]; then
-              echo "ERROR: No se encontró gradlew ni settings.gradle(.kts) dentro del proyecto."
-              find "$RUNNER_TEMP/sportsai-project" -maxdepth 5 -type f | head -n 100
-              exit 1
-            fi
-            PROJECT_DIR=$(dirname "$SETTINGS")
-            echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-            echo "BUILD_COMMAND=gradle" >> "$GITHUB_ENV"
-          fi
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Verificar proyecto Android 2.0
+        run: |
+          set -eux
+          test -f android/settings.gradle
+          test -f android/app/build.gradle
+          test -f android/app/src/main/java/com/example/sportsaipro/MainActivity.kt
       - name: Crear APK
         run: |
-          cd "$PROJECT_DIR"
-          if [ "$BUILD_COMMAND" = "gradle" ]; then
-            gradle --no-daemon assembleDebug
-          else
-            "$BUILD_COMMAND" --no-daemon assembleDebug
-          fi
-      - name: Preparar archivo APK para descarga
+          cd android
+          gradle --no-daemon assembleDebug
+      - name: Preparar APK para descarga
         run: |
-          set -e
+          set -eux
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
-          APK=$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' | head -n 1)
-          if [ -z "$APK" ]; then
-            echo "No se encontró el APK generado."
-            find "$PROJECT_DIR" -type f | grep -E '\.(apk|aab)$' || true
-            exit 1
-          fi
-          cp "$APK" "$GITHUB_WORKSPACE/artifacts/SportsAIPro-debug.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/artifacts/SportsAIPro-debug.apk"
           ls -lh "$GITHUB_WORKSPACE/artifacts/SportsAIPro-debug.apk"
       - name: Guardar APK
         uses: actions/upload-artifact@v4
