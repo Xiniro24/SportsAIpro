@@ -1,59 +1,67 @@
-
 name: Crear APK Android
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - main 
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Descargar proyecto
         uses: actions/checkout@v4
-
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Buscar Gradle
+      - name: Preparar proyecto Android
         run: |
-          GRADLEW=$(find . -type f -name gradlew | head -n 1)
-
-          if [ -z "$GRADLEW" ]; then
-            echo "No se encuentra gradlew"
-            exit 1
+          set -e
+          mkdir -p "$RUNNER_TEMP/sportsai-project"
+          ZIP_FILE=$(find . -maxdepth 3 -type f -name '*.zip' | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Descomprimiendo $ZIP_FILE"
+            unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/sportsai-project"
+          else
+            echo "No hay ZIP; se utilizará el contenido del repositorio."
+            cp -R . "$RUNNER_TEMP/sportsai-project/"
           fi
-
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          chmod +x "$GRADLEW"
-
-          
+          GRADLEW=$(find "$RUNNER_TEMP/sportsai-project" -type f -name gradlew | head -n 1)
+          if [ -n "$GRADLEW" ]; then
+            PROJECT_DIR=$(dirname "$GRADLEW")
+            chmod +x "$GRADLEW"
+            echo "BUILD_COMMAND=$GRADLEW" >> "$GITHUB_ENV"
+            echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          else
+            SETTINGS=$(find "$RUNNER_TEMP/sportsai-project" -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+            if [ -z "$SETTINGS" ]; then
+              echo "ERROR: No se encontró gradlew ni settings.gradle(.kts) dentro del proyecto."
+              find "$RUNNER_TEMP/sportsai-project" -maxdepth 5 -type f | head -n 100
+              exit 1
+            fi
+            PROJECT_DIR=$(dirname "$SETTINGS")
+            echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+            echo "BUILD_COMMAND=gradle" >> "$GITHUB_ENV"
+          fi
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
       - name: Crear APK
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew --no-daemon assembleDebug
-
+          if [ "$BUILD_COMMAND" = "gradle" ]; then
+            gradle --no-daemon assembleDebug
+          else
+            "$BUILD_COMMAND" --no-daemon assembleDebug
+          fi
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
-          name: SportsAlpro-APK
+          name: SportsAIPro-APK
           path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
-        
-          
-  
-      
-
-      
-        
-      
-        
-          
-        
+          retention-days: 14
