@@ -6,6 +6,10 @@ import android.graphics.Color
 import android.widget.*
 import kotlin.math.exp
 import kotlin.math.pow
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
  private val bg=Color.rgb(10,17,31)
@@ -19,6 +23,9 @@ class MainActivity : Activity() {
  private lateinit var bankroll:EditText
  private lateinit var result:TextView
  private lateinit var history:TextView
+ private lateinit var apiKey:EditText
+ private lateinit var liveResult:TextView
+ private val network=Executors.newSingleThreadExecutor()
  private var log=""
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); log=getPreferences(0).getString("history","")?: ""; screen() }
  private fun screen() {
@@ -31,6 +38,14 @@ class MainActivity : Activity() {
   page.addView(label("SPORTS AI PRO",28f,green))
   page.addView(label("ANALIZADOR ESTADÍSTICO · CONTROL DE RIESGO",12f,Color.LTGRAY))
   page.addView(label("Versión 2.0 · análisis manual. No conecta con datos en directo ni realiza apuestas.",13f,Color.YELLOW))
+  heading("EN DIRECTO · BOT DE SEGUIMIENTO")
+  page.addView(label("Introduce una clave de API-Football para consultar partidos reales. La clave solo se mantiene en memoria mientras la app está abierta.",12f,Color.LTGRAY))
+  apiKey=field("API key de API-Football","")
+  apiKey.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+  page.addView(apiKey)
+  page.addView(Button(this).apply { text="ESCANEAR PARTIDOS EN DIRECTO"; setOnClickListener { loadLive() } })
+  liveResult=label("Sin conexión. Introduce tu API key y pulsa ESCANEAR.",13f,Color.WHITE)
+  liveResult.setPadding(16,16,16,16); liveResult.setBackgroundColor(panel); page.addView(liveResult)
   heading("1. Partido")
   local=field("Equipo local","Equipo local"); away=field("Equipo visitante","Equipo visitante")
   page.addView(local); page.addView(away)
@@ -50,6 +65,39 @@ class MainActivity : Activity() {
   history=label(log.ifBlank { "Sin análisis guardados." },13f,Color.LTGRAY); page.addView(history)
   page.addView(label("Las probabilidades son estimaciones matemáticas basadas únicamente en los xG introducidos. No están verificadas y no garantizan resultados. No es asesoramiento ni recomendación de apuesta. Solo mayores de 18 años.",12f,Color.YELLOW))
   setContentView(scroll)
+ }
+ private fun loadLive() {
+  val key=apiKey.text.toString().trim()
+  if(key.isBlank()) { liveResult.text="Falta la API key. Regístrate en dashboard.api-football.com y copia tu clave."; return }
+  liveResult.text="Consultando partidos en directo..."
+  network.execute {
+   try {
+    val url=URL("https://v3.football.api-sports.io/fixtures?live=all&timezone=Europe%2FMadrid")
+    val conn=(url.openConnection() as HttpURLConnection).apply { requestMethod="GET"; connectTimeout=15000; readTimeout=15000; setRequestProperty("x-apisports-key",key) }
+    val code=conn.responseCode
+    val stream=if(code in 200..299) conn.inputStream else conn.errorStream
+    val body=stream.bufferedReader().use { it.readText() }; conn.disconnect()
+    if(code !in 200..299) throw Exception("Error HTTP $code. Comprueba la clave y el límite de tu plan.")
+    val root=JSONObject(body)
+    val arr=root.optJSONArray("response") ?: org.json.JSONArray()
+    val out=StringBuilder("PARTIDOS EN DIRECTO: "+arr.length()+"\n\n")
+    for(i in 0 until arr.length()) {
+     val item=arr.getJSONObject(i); val fixture=item.optJSONObject("fixture") ?: JSONObject()
+     val teams=item.optJSONObject("teams") ?: JSONObject(); val goals=item.optJSONObject("goals") ?: JSONObject()
+     val league=item.optJSONObject("league") ?: JSONObject(); val status=fixture.optJSONObject("status") ?: JSONObject()
+     val home=teams.optJSONObject("home")?.optString("name","Local") ?: "Local"
+     val away=teams.optJSONObject("away")?.optString("name","Visitante") ?: "Visitante"
+     val gh=if(goals.isNull("home")) "-" else goals.optString("home")
+     val ga=if(goals.isNull("away")) "-" else goals.optString("away")
+     out.append(league.optString("name","Competición")+"\n")
+     out.append(home+" "+gh+" - "+ga+" "+away+"\n")
+     out.append("Minuto: "+(status.optString("elapsed","?"))+" · "+status.optString("short","")+"\n")
+     out.append("--------------------\n")
+    }
+    if(arr.length()==0) out.append("No hay partidos en directo en este momento.")
+    runOnUiThread { liveResult.text=out.toString() }
+   } catch(e:Exception) { runOnUiThread { liveResult.text="No se pudo consultar: "+(e.message ?: "error de conexión") } }
+  }
  }
  private fun poisson(l:Double,k:Int):Double { var f=1.0; for(i in 2..k) f*=i; return exp(-l)*l.pow(k)/f }
  private fun analyze() {
