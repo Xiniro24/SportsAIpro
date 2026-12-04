@@ -65,9 +65,7 @@ jobs:
           APK=$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' | head -n 1)
           if [ -z "$APK" ]; then
             echo "No se encontró el APK generado."
-            find "$PROJECT_DIR" -type f | grep -E '\.(apk|aab)
-          if-no-files-found: error
-          retention-days: 14 || true
+            find "$PROJECT_DIR" -type f | grep -E '\.(apk|aab)$' || true
             exit 1
           fi
           cp "$APK" "$GITHUB_WORKSPACE/artifacts/SportsAIPro-debug.apk"
