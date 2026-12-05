@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
-import android.text.method.LinkMovementMethod
 import android.widget.*
 import kotlin.math.exp
 import kotlin.math.pow
@@ -57,9 +56,10 @@ class MainActivity : Activity() {
   fun heading(s:String) { page.addView(label(s,19f,green)) }
   page.addView(label("SPORTS AI PRO",28f,green))
   page.addView(label("ANALIZADOR ESTADÍSTICO · CONTROL DE RIESGO",12f,Color.LTGRAY))
-  page.addView(label("Versión 3.1 · datos deportivos en directo sin clave API.",13f,Color.YELLOW))
+  page.addView(label("Versión 3.2 · análisis automático de marcadores en directo.",13f,Color.YELLOW))
   heading("EN DIRECTO · BOT DE SEGUIMIENTO")
   page.addView(label("Partidos reales de fútbol mediante SportScore. Escaneo manual y actualización automática cada 60 segundos.",12f,Color.LTGRAY))
+  page.addView(label("El análisis automático usa el marcador recibido: detecta mercados ya cumplidos y ventaja actual. No inventa estadísticas ni probabilidades que la fuente no facilite.",12f,Color.YELLOW))
   page.addView(Button(this).apply { text="ESCANEAR PARTIDOS EN DIRECTO"; setOnClickListener { loadLive() } })
   liveResult=label("Conectando con SportScore...",13f,Color.WHITE)
   liveResult.setPadding(16,16,16,16); liveResult.setBackgroundColor(panel); page.addView(liveResult)
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
   local=field("Equipo local","Equipo local"); away=field("Equipo visitante","Equipo visitante")
   page.addView(local); page.addView(away)
   heading("2. Goles esperados (xG estimado)")
-  page.addView(label("Introduce tu estimación de goles por equipo (0,1 a 5).",12f,Color.LTGRAY))
+  page.addView(label("Introduce tu estimación de goles por equipo (0,1 a 5). El modelo Poisson calcula probabilidades orientativas.",12f,Color.LTGRAY))
   xgLocal=field("xG local","1.45"); xgAway=field("xG visitante","1.10")
   page.addView(xgLocal); page.addView(xgAway)
   heading("3. Cuota y banca")
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
   heading("5. Historial")
   page.addView(Button(this).apply { text="BORRAR HISTORIAL"; setOnClickListener { log=""; save(); history.text="Sin análisis guardados." } })
   history=label(log.ifBlank { "Sin análisis guardados." },13f,Color.LTGRAY); page.addView(history)
-  page.addView(label("Las probabilidades son estimaciones matemáticas basadas únicamente en los xG introducidos. No están verificadas y no garantizan resultados. No es asesoramiento ni recomendación de apuesta. Solo mayores de 18 años.",12f,Color.YELLOW))
+  page.addView(label("Las probabilidades son estimaciones matemáticas basadas únicamente en los xG introducidos; no son predicciones verificadas. El marcador en directo no basta para calcular probabilidades fiables de 1X2, córners o tarjetas. No se ejecutan apuestas automáticamente. No garantiza resultados ni constituye asesoramiento financiero. Solo mayores de 18 años.",12f,Color.YELLOW))
   setContentView(scroll)
  }
 
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
     conn=(url.openConnection() as HttpURLConnection).apply {
      requestMethod="GET"; connectTimeout=15000; readTimeout=15000
      setRequestProperty("Accept","application/json")
-     setRequestProperty("User-Agent","SportsAIPro-Android/3.1")
+     setRequestProperty("User-Agent","SportsAIPro-Android/3.2")
     }
     val code=conn.responseCode
     val stream=if(code in 200..299) conn.inputStream else conn.errorStream
@@ -105,21 +105,42 @@ class MainActivity : Activity() {
     if(code !in 200..299) throw Exception("SportScore respondió HTTP $code.")
     val root=JSONObject(body)
     val arr=root.optJSONArray("matches") ?: org.json.JSONArray()
-    val out=StringBuilder("PARTIDOS EN DIRECTO Y RECIENTES: "+arr.length()+"\n\n")
+    val out=StringBuilder("PARTIDOS EN DIRECTO Y RECIENTES: "+arr.length()+"\n")
+    var alerts=0
     for(i in 0 until arr.length()) {
      val item=arr.optJSONObject(i) ?: continue
      val home=item.optString("home","Local").takeUnless { it=="null" || it.isBlank() } ?: "Local"
      val away=item.optString("away","Visitante").takeUnless { it=="null" || it.isBlank() } ?: "Visitante"
-     val homeScore=scoreText(item,"home_score")
-     val awayScore=scoreText(item,"away_score")
+     val hs=scoreText(item,"home_score")
+     val ascore=scoreText(item,"away_score")
+     val homeGoals=hs.toIntOrNull()
+     val awayGoals=ascore.toIntOrNull()
      val competition=item.optString("competition","Fútbol").takeUnless { it=="null" || it.isBlank() } ?: "Fútbol"
      val status=readStatus(item)
-     out.append(competition+"\n")
-     out.append(home+" "+homeScore+" - "+awayScore+" "+away+"\n")
+     out.append("\n"+competition+"\n")
+     out.append(home+" "+hs+" - "+ascore+" "+away+"\n")
      out.append("Estado: "+status+"\n")
+     if(homeGoals!=null && awayGoals!=null) {
+      val total=homeGoals+awayGoals
+      val insights=ArrayList<String>()
+      if(total>=3) insights.add("✓ Más de 2,5 goles: mercado ya cumplido")
+      if(homeGoals>0 && awayGoals>0) insights.add("✓ Ambos marcan: mercado ya cumplido")
+      if(homeGoals>awayGoals) insights.add("Marcador actual: ventaja de "+home)
+      else if(awayGoals>homeGoals) insights.add("Marcador actual: ventaja de "+away)
+      else insights.add("Marcador actual: empate")
+      if(total>=3 || (homeGoals>0 && awayGoals>0)) alerts++
+      out.append("ANÁLISIS AUTOMÁTICO\n")
+      for(insight in insights) out.append(insight+"\n")
+      out.append("1X2 futuro: no calculable solo con el marcador.\n")
+     } else {
+      out.append("ANÁLISIS: marcador no disponible; esperando datos válidos.\n")
+     }
+     out.append("Córners/tarjetas: sin estadísticas verificadas en este feed.\n")
+     out.append("Riesgo de apuesta: no evaluable con los datos recibidos.\n")
      out.append("--------------------\n")
     }
-    if(arr.length()==0) out.append("La API no devuelve partidos ahora mismo. Prueba de nuevo en un minuto.")
+    out.append("\nALERTAS DE MERCADOS YA CUMPLIDOS: "+alerts)
+    if(arr.length()==0) out.append("\nLa API no devuelve partidos ahora mismo. Prueba de nuevo en un minuto.")
     runOnUiThread { if(::liveResult.isInitialized) liveResult.text=out.toString() }
    } catch(e:Exception) {
     runOnUiThread { if(::liveResult.isInitialized) liveResult.text="No se pudo consultar SportScore: "+(e.message ?: "error de conexión") }
@@ -151,19 +172,22 @@ class MainActivity : Activity() {
 
  private fun poisson(l:Double,k:Int):Double { var f=1.0; for(i in 2..k) f*=i; return exp(-l)*l.pow(k)/f }
  private fun analyze() {
-  val h=xgLocal.text.toString().toDoubleOrNull(); val a=xgAway.text.toString().toDoubleOrNull()
-  val o=odds.text.toString().toDoubleOrNull(); val b=bankroll.text.toString().toDoubleOrNull()
+  val h=xgLocal.text.toString().replace(',','.').toDoubleOrNull(); val a=xgAway.text.toString().replace(',','.').toDoubleOrNull()
+  val o=odds.text.toString().replace(',','.').toDoubleOrNull(); val b=bankroll.text.toString().replace(',','.').toDoubleOrNull()
   if(h==null||a==null||o==null||b==null||h !in 0.1..5.0||a !in 0.1..5.0||o<=1.0||b<=0) { result.text="Datos no válidos. xG 0,1–5; cuota >1; banca >0."; return }
   var win=0.0; var draw=0.0; var lose=0.0; var over=0.0; var both=0.0
   for(i in 0..10) for(j in 0..10) { val p=poisson(h,i)*poisson(a,j); if(i>j) win+=p else if(i==j) draw+=p else lose+=p; if(i+j>=3) over+=p; if(i>0&&j>0) both+=p }
   val p=maxOf(win,draw,lose)
   val pick=if(p==win) "Victoria "+local.text else if(p==draw) "Empate" else "Victoria "+away.text
   val fair=1.0/p; val implied=100.0/o
+  val edge=p*100-implied
+  val risk=when { edge>=8 -> "Medio (ventaja matemática orientativa)"; edge>=0 -> "Alto (ventaja pequeña)"; else -> "Alto (sin ventaja frente a la cuota)" }
   val report=local.text.toString()+" vs "+away.text.toString()+"\n\n"+
    "Probabilidades 1X2 (Poisson):\nLocal: "+fmt(win*100)+"%\nEmpate: "+fmt(draw*100)+"%\nVisitante: "+fmt(lose*100)+"%\n\n"+
    "Más de 2,5 goles: "+fmt(over*100)+"%\nAmbos marcan: "+fmt(both*100)+"%\n\n"+
    "Selección más probable: "+pick+"\nCuota justa estimada: "+fmt(fair)+"\nProbabilidad implícita de cuota: "+fmt(implied)+"%\n"+
-   "Diferencia modelo-cuota: "+fmt(p*100-implied)+" puntos\n\nControl orientativo: 1% de banca = "+fmt(b*0.01)+" €."
+   "Diferencia modelo-cuota: "+fmt(edge)+" puntos\nNivel de riesgo orientativo: "+risk+"\n"+
+   "Control de banca: 1% = "+fmt(b*0.01)+" €. No es una recomendación de apuesta."
   result.text=report
   log=(report+"\n--------------------\n"+log).take(4500); save(); history.text=log
  }
