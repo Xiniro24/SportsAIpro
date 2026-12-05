@@ -139,12 +139,85 @@ class MainActivity : Activity() {
      out.append("Riesgo de apuesta: no evaluable con los datos recibidos.\n")
      out.append("--------------------\n")
     }
+    // Enriquecer solo los primeros cinco encuentros en directo para respetar el límite gratuito.
+    val liveItems=(0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+     .filter { readStatus(it).lowercase().let { s -> s.contains("live") || s.contains("in progress") || s.contains("in_progress") || s.contains("1st half") || s.contains("2nd half") || s.contains("en juego") } }
+     .take(5)
+    if(liveItems.isNotEmpty()) {
+     out.append("\n========== FICHAS DETALLADAS (máximo 5 partidos en directo) ==========\n")
+     for(match in liveItems) {
+      val id=match.optString("id","").takeUnless { it=="null" } ?: ""
+      val home=match.optString("home","Local")
+      val away=match.optString("away","Visitante")
+      out.append("\n--- "+home+" vs "+away+" ---\n")
+      if(id.isBlank()) {
+       out.append("El proveedor no ha facilitado el ID necesario para ampliar esta ficha.\n")
+      } else {
+       try {
+        out.append(fetchMatchDetail(id))
+       } catch(e:Exception) {
+        out.append("No se pudo cargar la ficha detallada: "+(e.message ?: "error")+".\n")
+       }
+      }
+     }
+    } else {
+     out.append("\nNo se han identificado partidos en directo para solicitar fichas individuales.\n")
+    }
     out.append("\nALERTAS DE MERCADOS YA CUMPLIDOS: "+alerts)
     if(arr.length()==0) out.append("\nLa API no devuelve partidos ahora mismo. Prueba de nuevo en un minuto.")
     runOnUiThread { if(::liveResult.isInitialized) liveResult.text=out.toString() }
    } catch(e:Exception) {
     runOnUiThread { if(::liveResult.isInitialized) liveResult.text="No se pudo consultar SportScore: "+(e.message ?: "error de conexión") }
    } finally { conn?.disconnect() }
+  }
+ }
+
+
+ private fun fetchMatchDetail(matchId:String):String {
+  var conn:HttpURLConnection?=null
+  try {
+   val encoded=java.net.URLEncoder.encode(matchId,"UTF-8")
+   val url=URL("https://sportscore.com/api/widget/match/?sport=football&id="+encoded+"&src=sportsaipro")
+   conn=(url.openConnection() as HttpURLConnection).apply {
+    requestMethod="GET"; connectTimeout=12000; readTimeout=12000
+    setRequestProperty("Accept","application/json")
+    setRequestProperty("User-Agent","SportsAIPro-Android/3.2")
+   }
+   val code=conn.responseCode
+   val stream=if(code in 200..299) conn.inputStream else conn.errorStream
+   val body=stream?.bufferedReader()?.use { it.readText() } ?: ""
+   if(code !in 200..299) return "Ficha individual no disponible (HTTP "+code+").\n"
+   val json=JSONObject(body)
+   val out=StringBuilder()
+   appendJsonFields(json,out,0)
+   if(out.isEmpty()) out.append("El proveedor no ha devuelto campos adicionales.\n")
+   return out.toString()
+  } finally { conn?.disconnect() }
+ }
+
+ private fun appendJsonFields(value:JSONObject,out:StringBuilder,depth:Int) {
+  if(depth>5) return
+  val keys=value.keys()
+  while(keys.hasNext()) {
+   val key=keys.next()
+   val item=value.opt(key)
+   when(item) {
+    is JSONObject -> {
+     out.append(key.replace('_',' ').uppercase()+"\n")
+     appendJsonFields(item,out,depth+1)
+    }
+    is org.json.JSONArray -> {
+     out.append(key.replace('_',' ').uppercase()+": ")
+     val pieces=ArrayList<String>()
+     for(i in 0 until minOf(item.length(),30)) {
+      val v=item.opt(i)
+      pieces.add(if(v is JSONObject) v.toString() else v.toString())
+     }
+     out.append(pieces.joinToString(" | ")+"\n")
+    }
+    null, JSONObject.NULL -> { }
+    else -> out.append(key.replace('_',' ')+": "+item.toString()+"\n")
+   }
   }
  }
 
