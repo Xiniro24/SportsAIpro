@@ -227,17 +227,17 @@ class MainActivity : Activity() {
                 val stats = statsJson.optJSONObject("data")
                 val events = eventsJson.optJSONArray("data") ?: fixture.optJSONArray("events") ?: JSONArray()
                 val report = StringBuilder()
-                report.append(home + " - " + away + "\\n")
-                report.append("Estado: " + fixture.optString("status","No disponible") + " · Minuto: " + fixture.optString("minute","-") + "\\n\\n")
+                report.append(home + " - " + away + "\n")
+                report.append("Estado: " + fixture.optString("status","No disponible") + " · Minuto: " + fixture.optString("minute","-") + "\n\n")
                 if (stats != null && statsJson.optBoolean("available",true)) {
                     appendStats(report,"LOCAL",stats.optJSONObject("home"))
                     appendStats(report,"VISITANTE",stats.optJSONObject("away"))
-                } else report.append("Estadísticas detalladas no disponibles para este partido.\\n")
-                report.append("\\nEVENTOS DEL PARTIDO\\n")
-                if (events.length() == 0) report.append("El proveedor no ha devuelto eventos.\\n")
+                } else report.append("Estadísticas detalladas no disponibles para este partido.\n")
+                report.append("\nEVENTOS DEL PARTIDO\n")
+                if (events.length() == 0) report.append("El proveedor no ha devuelto eventos.\n")
                 for (i in 0 until events.length()) {
                     val event = events.optJSONObject(i) ?: continue
-                    report.append(event.optString("minute","") + " " + event.optString("event_type","Evento") + " · " + event.optString("team_side","") + " · " + event.optString("player_name","") + "\\n")
+                    report.append(event.optString("minute","") + " " + event.optString("event_type","Evento") + " · " + event.optString("team_side","") + " · " + event.optString("player_name","") + "\n")
                 }
                 runOnUiThread {
                     android.app.AlertDialog.Builder(this)
@@ -254,9 +254,9 @@ class MainActivity : Activity() {
     }
 
     private fun appendStats(out: StringBuilder,title: String,data: JSONObject?) {
-        out.append(title + "\\n")
+        out.append(title + "\n")
         if (data == null) {
-            out.append("Sin datos disponibles.\\n")
+            out.append("Sin datos disponibles.\n")
             return
         }
         val fields = listOf(
@@ -267,9 +267,9 @@ class MainActivity : Activity() {
             "saves" to "Paradas","yellow_cards" to "Tarjetas amarillas"
         )
         fields.forEach { pair ->
-            if (!data.isNull(pair.first)) out.append(pair.second + ": " + data.opt(pair.first) + "\\n")
+            if (!data.isNull(pair.first)) out.append(pair.second + ": " + data.opt(pair.first) + "\n")
         }
-        out.append("\\n")
+        out.append("\n")
     }
 
     private fun errorMessage(e: Exception): String {
