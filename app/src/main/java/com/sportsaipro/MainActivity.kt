@@ -70,16 +70,17 @@ fun SportsAIProApp() {
     var stats by remember { mutableStateOf<JSONObject?>(null) }
     var events by remember { mutableStateOf<JSONArray?>(null) }
     var lineups by remember { mutableStateOf<JSONObject?>(null) }
+    var h2h by remember { mutableStateOf<JSONArray?>(null) }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var tab by remember { mutableStateOf("PARTIDOS") }
     val scope = rememberCoroutineScope()
 
-    fun loadFixtures() {
+    fun loadFixtures(targetDate:LocalDate = date) {
         if (apiKey.isBlank()) { showKey = true; return }
         scope.launch {
             loading = true; error = ""
             try {
-                val json = withContext(Dispatchers.IO) { apiGet("/fixtures/date/" + date.toString(), apiKey) }
+                val json = withContext(Dispatchers.IO) { apiGet("/fixtures/date/" + targetDate.toString(), apiKey) }
                 val array = json.optJSONArray("data") ?: JSONArray()
                 val list = mutableListOf<MatchItem>()
                 for (i in 0 until array.length()) {
@@ -183,12 +184,12 @@ fun SportsAIProApp() {
                     }
                     Surface(color=Panel2,shape=RoundedCornerShape(12.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(horizontal=8.dp,vertical=5.dp)) {
-                            Text("‹",color=Lime,fontSize=24.sp,modifier=Modifier.clickable { date=date.minusDays(1); loadFixtures() }.padding(horizontal=8.dp))
+                            Text("‹",color=Lime,fontSize=24.sp,modifier=Modifier.clickable { val next=date.minusDays(1); date=next; loadFixtures(next) }.padding(horizontal=8.dp))
                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                 Text(date.dayOfMonth.toString(),color=White,fontSize=18.sp,fontWeight=FontWeight.Bold)
                                 Text(date.month.name.take(3),color=Muted,fontSize=9.sp)
                             }
-                            Text("›",color=Lime,fontSize=24.sp,modifier=Modifier.clickable { date=date.plusDays(1); loadFixtures() }.padding(horizontal=8.dp))
+                            Text("›",color=Lime,fontSize=24.sp,modifier=Modifier.clickable { val next=date.plusDays(1); date=next; loadFixtures(next) }.padding(horizontal=8.dp))
                         }
                     }
                 }
@@ -221,7 +222,7 @@ fun SportsAIProApp() {
                         } else LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             items(visible,key={it.id}) { match ->
                                 MatchCard(match,apiKey) {
-                                    selectedMatch=match; detail=null; stats=null; events=null; lineups=null
+                                    selectedMatch=match; detail=null; stats=null; events=null; lineups=null; h2h=null
                                     scope.launch {
                                         try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} }
                                         catch(e:Exception) { error=friendlyError(e) }
@@ -231,6 +232,8 @@ fun SportsAIProApp() {
                                         catch(_:Exception) { events=null }
                                         try { lineups=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id+"/lineups",apiKey)} }
                                         catch(_:Exception) { lineups=null }
+                                        try { h2h=withContext(Dispatchers.IO){apiGet("/fixtures/h2h/"+match.homeId+"/"+match.awayId,apiKey).optJSONArray("data")} }
+                                        catch(_:Exception) { h2h=null }
                                     }
                                 }
                             }
@@ -301,6 +304,9 @@ fun SportsAIProApp() {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
+                Text("HISTORIAL ENTRE AMBOS",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
+                H2hSummary(selectedMatch!!.homeId,selectedMatch!!.awayId,h2h)
+                Spacer(Modifier.height(16.dp))
                 Text("ALINEACIONES",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
                 val lineupData=lineups?.optJSONObject("data")
                 if(lineups?.optBoolean("available",false)==true && lineupData!=null) {
@@ -311,7 +317,7 @@ fun SportsAIProApp() {
                 Text("Fuente: SportAPI · ID "+selectedMatch!!.id,color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=12.dp))
             }
         }},
-        confirmButton={TextButton(onClick={selectedMatch=null;detail=null;stats=null;events=null;lineups=null}){Text("CERRAR",color=Lime)}}
+        confirmButton={TextButton(onClick={selectedMatch=null;detail=null;stats=null;events=null;lineups=null;h2h=null}){Text("CERRAR",color=Lime)}}
     )
 }
 
@@ -329,6 +335,41 @@ private fun StatCompare(label:String,home:Double,away:Double,suffix:String="") {
             Box(Modifier.weight((home/total).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Lime))
             Box(Modifier.weight((away/total).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Mint))
         }
+    }
+}
+
+@Composable
+private fun H2hSummary(homeId:Int,awayId:Int,history:JSONArray?) {
+    if(history==null || history.length()==0) {
+        Text("No hay historial disponible para estos equipos.",color=Muted,fontSize=12.sp)
+        return
+    }
+    var homeWins=0; var draws=0; var awayWins=0; var total=0
+    for(i in 0 until history.length()) {
+        val game=history.optJSONObject(i) ?: continue
+        if(game.isNull("home_score") || game.isNull("away_score")) continue
+        val hId=game.optInt("home_id"); val aId=game.optInt("away_id")
+        val hs=game.optInt("home_score"); val ascore=game.optInt("away_score")
+        val homeScore=if(hId==homeId) hs else if(aId==homeId) ascore else continue
+        val awayScore=if(hId==awayId) hs else if(aId==awayId) ascore else continue
+        if(homeScore>awayScore) homeWins++ else if(homeScore==awayScore) draws++ else awayWins++
+        total++
+    }
+    if(total==0) { Text("Sin resultados históricos completos.",color=Muted,fontSize=12.sp); return }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        H2hCell("VICTORIAS LOCAL",homeWins,total,Lime,Modifier.weight(1f))
+        H2hCell("EMPATES",draws,total,Muted,Modifier.weight(1f))
+        H2hCell("VICTORIAS VISITA",awayWins,total,Mint,Modifier.weight(1f))
+    }
+    Text("Frecuencias de los "+total+" enfrentamientos disponibles. Es histórico, no una probabilidad de ganar el próximo partido.",color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=6.dp))
+}
+
+@Composable
+private fun H2hCell(label:String,count:Int,total:Int,tint:Color,modifier:Modifier=Modifier) {
+    Column(modifier.background(Panel2,RoundedCornerShape(10.dp)).padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        Text(String.format(java.util.Locale.US,"%.0f%%",count*100.0/total),color=tint,fontSize=17.sp,fontWeight=FontWeight.Black)
+        Text(label,color=Muted,fontSize=8.sp,fontWeight=FontWeight.Bold)
+        Text(count.toString()+" / "+total,color=Muted,fontSize=8.sp)
     }
 }
 
