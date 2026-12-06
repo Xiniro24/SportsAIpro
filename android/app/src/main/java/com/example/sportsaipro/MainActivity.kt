@@ -346,7 +346,8 @@ class MainActivity : Activity() {
                 text = item.market + "\\nMuestra: " + item.settled +
                     " · Aciertos: " + item.hits +
                     " · Precisión: " + pct(item.observedAccuracy) +
-                    " · Prob. media pronosticada: " + pct(item.averagePredictedProbability)
+                    " · Prob. media pronosticada: " + pct(item.averagePredictedProbability) +
+                    " · Brier: " + String.format(Locale.US, "%.3f", item.brierScore) + " (menor es mejor)"
                 textSize = 12f; setTextColor(Color.LTGRAY); setPadding(8, 8, 8, 8)
             })
         }
