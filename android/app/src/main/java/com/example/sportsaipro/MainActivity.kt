@@ -371,7 +371,8 @@ class MainActivity : Activity() {
                     " · Aciertos: " + item.hits +
                     " · Precisión: " + pct(item.observedAccuracy) +
                     " · Prob. media pronosticada: " + pct(item.averagePredictedProbability) +
-                    " · Brier: " + String.format(Locale.US, "%.3f", item.brierScore) + " (menor es mejor)"
+                    " · Brier: " + String.format(Locale.US, "%.3f", item.brierScore) +
+                    " · Log-loss: " + String.format(Locale.US, "%.3f", item.logLoss) + " (ambos: menor es mejor)"
                 textSize = 12f; setTextColor(Color.LTGRAY); setPadding(8, 8, 8, 8)
             })
         }
