@@ -123,6 +123,7 @@ class MainActivity : Activity() {
             setPadding(16,12,16,12); background=rounded(panel,Color.rgb(48,66,91))
             val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,5,0,7); layoutParams=p
         }
+        val sectionAnchors=linkedMapOf<String,TextView>()
         fun heading(value: String) {
             val title=label(value.uppercase(Locale.getDefault()),14f,green)
             title.setTypeface(null,android.graphics.Typeface.BOLD)
@@ -130,6 +131,7 @@ class MainActivity : Activity() {
             title.background=rounded(panel,Color.rgb(43,65,88))
             val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,18,0,8); title.layoutParams=p
             page.addView(title)
+            sectionAnchors[value]=title
         }
         fun button(value: String, action: () -> Unit) {
             val control=Button(this).apply {
@@ -255,6 +257,40 @@ class MainActivity : Activity() {
             else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
         }
         page.addView(label("Los partidos en directo requieren API y conexión. El modo manual no inventa marcadores ni estadísticas oficiales. Las probabilidades no garantizan resultados.",12f,Color.YELLOW))
+
+        val navItems=listOf(
+            "PARTIDOS" to "CALENDARIO DE PARTIDOS",
+            "ANÁLISIS" to "ANÁLISIS MANUAL",
+            "EN DIRECTO" to "PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL",
+            "IA" to "APRENDIZAJE DE LA IA",
+            "AJUSTES" to "CONECTOR SPORTSAPI (OPCIONAL)"
+        )
+        val navBar=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            setPadding(6,6,6,6)
+            background=rounded(Color.rgb(17,29,44),Color.rgb(48,66,91))
+        }
+        navItems.forEach { (caption,target) ->
+            val item=TextView(this).apply {
+                text=caption; textSize=11f; typeface=android.graphics.Typeface.DEFAULT_BOLD
+                gravity=android.view.Gravity.CENTER
+                setTextColor(green); setPadding(12,13,12,13)
+                background=rounded(panel)
+                setOnClickListener {
+                    sectionAnchors[target]?.let { section ->
+                        scroll.post { scroll.smoothScrollTo(0,section.top.coerceAtLeast(0)) }
+                    }
+                }
+            }
+            val p=LinearLayout.LayoutParams(0,-2,1f); p.setMargins(3,0,3,0)
+            navBar.addView(item,p)
+        }
+        val navScroll=HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false
+            addView(navBar)
+        }
+        val navParams=LinearLayout.LayoutParams(-1,-2); navParams.setMargins(0,12,0,8)
+        page.addView(navScroll,2,navParams)
         setContentView(scroll)
     }
 
