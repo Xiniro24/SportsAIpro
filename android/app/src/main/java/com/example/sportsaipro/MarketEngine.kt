@@ -30,10 +30,11 @@ object MarketEngine {
     private const val MAX_GOALS = 12
 
     private fun poisson(lambda: Double): DoubleArray {
-        val safe = lambda.coerceIn(0.0, 12.0)
-        val p = DoubleArray(MAX_GOALS + 1)
+        val safe = lambda.coerceIn(0.0, 40.0)
+        val maxCount = maxOf(MAX_GOALS, kotlin.math.ceil(safe + 10.0 * kotlin.math.sqrt(safe + 1.0)).toInt())
+        val p = DoubleArray(maxCount + 1)
         p[0] = exp(-safe)
-        for (i in 1..MAX_GOALS) p[i] = p[i - 1] * safe / i
+        for (i in 1..maxCount) p[i] = p[i - 1] * safe / i
         val sum = p.sum()
         return if (sum > 0.0) DoubleArray(p.size) { p[it] / sum } else p
     }
@@ -108,9 +109,13 @@ object MarketEngine {
         }
         addCountMarkets("Córners", input.expectedCorners, listOf(5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5))
         addCountMarkets("Tarjetas", input.expectedCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
-        addCountMarkets("Tiros totales", input.expectedHomeShots?.plus(input.expectedAwayShots ?: 0.0),
+        val totalShots = if (input.expectedHomeShots != null && input.expectedAwayShots != null)
+            input.expectedHomeShots + input.expectedAwayShots else null
+        val totalShotsOnTarget = if (input.expectedHomeShotsOnTarget != null && input.expectedAwayShotsOnTarget != null)
+            input.expectedHomeShotsOnTarget + input.expectedAwayShotsOnTarget else null
+        addCountMarkets("Tiros totales", totalShots,
             listOf(15.5, 17.5, 19.5, 21.5, 23.5, 25.5, 27.5))
-        addCountMarkets("Tiros a puerta", input.expectedHomeShotsOnTarget?.plus(input.expectedAwayShotsOnTarget ?: 0.0),
+        addCountMarkets("Tiros a puerta", totalShotsOnTarget,
             listOf(3.5, 5.5, 7.5, 9.5, 11.5, 13.5))
 
         return result
