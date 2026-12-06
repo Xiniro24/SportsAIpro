@@ -1,6 +1,7 @@
 package com.example.sportsaipro
 
 import android.app.Activity
+import android.app.DatePickerDialog
 import android.os.Bundle
 import android.graphics.Color
 import android.widget.*
@@ -11,6 +12,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.exp
@@ -65,6 +67,15 @@ class MainActivity : Activity() {
 
         page.addView(label("SPORTSAIPRO 4.0",29f,green))
         page.addView(label("Análisis híbrido de fútbol · API opcional · modo manual",14f,Color.LTGRAY))
+
+        heading("CALENDARIO DE PARTIDOS")
+        page.addView(label("Elige el día que quieres consultar. Después podrás cargar los encuentros de esa fecha.",13f,Color.LTGRAY))
+        matchDate=field("Fecha YYYY-MM-DD",today())
+        page.addView(matchDate)
+        button("ABRIR CALENDARIO Y ELEGIR FECHA") { chooseMatchDate() }
+        button("CARGAR PARTIDOS DE LA FECHA") { loadMatches(false) }
+        button("PARTIDOS EN DIRECTO") { loadMatches(true) }
+
         heading("ANÁLISIS MANUAL")
         page.addView(label("Introduce los promedios esperados. Este modo funciona sin API ni conexión a Internet.",13f,Color.LTGRAY))
         homeName=field("Equipo local","Equipo local")
@@ -112,11 +123,27 @@ class MainActivity : Activity() {
             else if(!key.startsWith("sk_live_")) status.text="Formato de clave no reconocido. Revisa tu clave SportAPI."
             else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
         }
-        matchDate=field("Fecha YYYY-MM-DD",today()); page.addView(matchDate)
-        button("CARGAR PARTIDOS DE LA FECHA") { loadMatches(false) }
-        button("PARTIDOS EN DIRECTO") { loadMatches(true) }
         page.addView(label("Los partidos en directo requieren API y conexión. El modo manual no inventa marcadores ni estadísticas oficiales. Las probabilidades no garantizan resultados.",12f,Color.YELLOW))
         setContentView(scroll)
+    }
+
+    private fun chooseMatchDate() {
+        val calendar = Calendar.getInstance()
+        try {
+            val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(matchDate.text.toString())
+            if (parsed != null) calendar.time = parsed
+        } catch (_: Exception) { }
+        DatePickerDialog(
+            this,
+            { _, year, month, day ->
+                val selected = Calendar.getInstance().apply { set(year, month, day) }
+                matchDate.setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(selected.time))
+                status.text = "Fecha seleccionada: " + matchDate.text.toString() + ". Pulsa CARGAR PARTIDOS DE LA FECHA."
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        ).show()
     }
 
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
