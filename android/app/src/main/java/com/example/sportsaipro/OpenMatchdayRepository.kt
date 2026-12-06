@@ -161,11 +161,6 @@ object OpenMatchdayRepository {
             }
             return "Victoria ${pct(wins,sample.size)} · Empate ${pct(draws,sample.size)} · Derrota ${pct(losses,sample.size)} (n=${sample.size})"
         }
-        fun goals(sample:List<JSONObject>, line:Int, over:Boolean):String {
-            if(sample.isEmpty()) return "Sin muestra histórica suficiente."
-            val count=sample.count { it.optInt("home_score")+it.optInt("away_score") >= line + if(over) 0 else 0 && false }
-            return count.toString()
-        }
         fun totalLine(sample:List<JSONObject>, threshold:Int, over:Boolean):String {
             if(sample.isEmpty()) return "Sin muestra histórica suficiente."
             val n=sample.count { r ->
