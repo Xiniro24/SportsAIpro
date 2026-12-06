@@ -38,6 +38,10 @@ class MainActivity : Activity() {
     private lateinit var matchDate: EditText
     private lateinit var sportSpinner: Spinner
     private lateinit var leagueSpinner: Spinner
+    private lateinit var countrySpinner: Spinner
+    private var leagueCatalog: List<JSONObject> = emptyList()
+    private var countryNames: Map<Int,String> = emptyMap()
+    private var catalogReady = false
     private var loadedMatches: List<JSONObject> = emptyList()
     private var availableLeagueIds: List<Int?> = listOf(null)
     private lateinit var output: LinearLayout
@@ -141,6 +145,14 @@ class MainActivity : Activity() {
             }
         }
         page.addView(sportSpinner)
+        page.addView(label("PAÍS",14f,Color.WHITE))
+        countrySpinner=Spinner(this)
+        countrySpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todos los países"))
+        page.addView(countrySpinner)
+        countrySpinner.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { populateLeagueSpinner() }
+        }
         page.addView(label("LIGA / COMPETICIÓN",14f,Color.WHITE))
         leagueSpinner=Spinner(this)
         leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
@@ -216,10 +228,12 @@ class MainActivity : Activity() {
             val key=apiKey.text.toString().trim()
             if(key.isEmpty()) { getPreferences(0).edit().remove("sportapi_key").apply(); status.text="Modo manual activado. No se necesita API." }
 
-            else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
+            else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada. Descargando países y competiciones..."; loadLeagueCatalog(key) }
         }
         page.addView(label("Los partidos en directo requieren API y conexión. El modo manual no inventa marcadores ni estadísticas oficiales. Las probabilidades no garantizan resultados.",12f,Color.YELLOW))
         setContentView(scroll)
+        val savedKey=getPreferences(0).getString("sportapi_key","") ?: ""
+        if(savedKey.isNotBlank()) loadLeagueCatalog(savedKey)
     }
 
     private fun chooseMatchDate() {
@@ -437,6 +451,53 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadLeagueCatalog(key:String) {
+        status.text="Descargando catálogo oficial de países y competiciones..."
+        network.execute {
+            try {
+                val countriesJson=request("/countries",key)
+                val competitionsJson=request("/competitions",key)
+                val countriesArray=countriesJson.optJSONArray("countries") ?: countriesJson.optJSONArray("data") ?: JSONArray()
+                val competitionsArray=competitionsJson.optJSONArray("competitions") ?: competitionsJson.optJSONArray("data") ?: JSONArray()
+                val countries=LinkedHashMap<Int,String>()
+                for(i in 0 until countriesArray.length()) {
+                    val item=countriesArray.optJSONObject(i) ?: continue
+                    val id=item.optInt("id",item.optInt("countryId",0))
+                    val name=item.optString("name",item.optString("country",""))
+                    if(id>0 && name.isNotBlank()) countries[id]=name
+                }
+                val competitions=ArrayList<JSONObject>()
+                for(i in 0 until competitionsArray.length()) competitionsArray.optJSONObject(i)?.let { competitions.add(it) }
+                runOnUiThread {
+                    countryNames=countries
+                    leagueCatalog=competitions.sortedBy { it.optString("name","").lowercase(Locale.ROOT) }
+                    catalogReady=leagueCatalog.isNotEmpty()
+                    countrySpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todos los países")+countries.values.distinct().sorted())
+                    populateLeagueSpinner()
+                    status.text=if(catalogReady) "Catálogo cargado desde SportsAPI Pro: "+leagueCatalog.size+" competiciones · "+countries.size+" países." else "La conexión responde, pero no se ha recibido un catálogo de competiciones."
+                }
+            } catch(e:Exception) {
+                runOnUiThread { status.text="Error descargando ligas: "+(e.message ?: "error desconocido") }
+            }
+        }
+    }
+
+    private fun populateLeagueSpinner() {
+        if(!::leagueSpinner.isInitialized || !::countrySpinner.isInitialized) return
+        val selected=countrySpinner.selectedItem?.toString() ?: "Todos los países"
+        val filtered=leagueCatalog.filter { item ->
+            val countryId=item.optInt("countryId",item.optInt("country_id",item.optJSONObject("country")?.optInt("id",0) ?: 0))
+            selected=="Todos los países" || countryNames[countryId]==selected
+        }
+        availableLeagueIds=listOf(null)+filtered.map { item -> item.optInt("id",item.optInt("competitionId",0)).takeIf { it>0 } }
+        val labels=listOf("Todas las competiciones")+filtered.map { item ->
+            val countryId=item.optInt("countryId",item.optInt("country_id",item.optJSONObject("country")?.optInt("id",0) ?: 0))
+            val country=countryNames[countryId]
+            val name=item.optString("name",item.optString("competition","Competición"))
+            if(country.isNullOrBlank()) name else country+" · "+name
+        }
+        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
+    }
     private fun loadMatches(liveOnly:Boolean) {
         val key=apiKey.text.toString().trim()
         val date=matchDate.text.toString().trim()
