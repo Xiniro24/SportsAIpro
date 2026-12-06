@@ -576,7 +576,7 @@ class MainActivity : Activity() {
                     detail.append("En casa (muestra reciente): ${homeForm.homeMatches} partidos · ${"%.2f".format(homeForm.homeGoalsFor)} GF/partido · ${"%.2f".format(homeForm.homeGoalsAgainst)} GC/partido\\n")
                     detail.append("$away: ${awayForm.matches} partidos · forma ${awayForm.recentForm} · ${"%.2f".format(awayForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(awayForm.goalsFor)} goles a favor/partido · ${"%.2f".format(awayForm.goalsAgainst)} en contra · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
                     detail.append("Fuera de casa (muestra reciente): ${awayForm.awayMatches} partidos · ${"%.2f".format(awayForm.awayGoalsFor)} GF/partido · ${"%.2f".format(awayForm.awayGoalsAgainst)} GC/partido\\n")
-                    if(h2hForm.matches>0) detail.append("Enfrentamientos directos: ${h2hForm.matches} partidos · ${h2hForm.goalsFor} goles/partido del local · ${h2hForm.goalsAgainst} del visitante\\n")
+                    if(h2hForm.matches>0) detail.append("Enfrentamientos directos (desde la perspectiva del equipo local seleccionado): ${h2hForm.matches} partidos · ${"%.2f".format(h2hForm.goalsFor)} goles a favor/partido · ${"%.2f".format(h2hForm.goalsAgainst)} en contra/partido\\n")
                     else detail.append("Enfrentamientos directos: sin datos disponibles en la API.\\n")
                     val hs=matchStats?.optJSONObject("home"); val as_=matchStats?.optJSONObject("away")
                     if(hs!=null && as_!=null) {
@@ -652,7 +652,7 @@ class MainActivity : Activity() {
     // Cachea datos históricos durante seis horas para reducir consumo de la cuota API.
     private fun cachedHistoricalRequest(path:String,key:String):JSONObject {
         val prefs=getPreferences(0)
-        val cacheKey="api_cache_"+path.hashCode()
+        val cacheKey="api_cache_"+key.hashCode()+"_"+path.hashCode()
         val cached=prefs.getString(cacheKey,null)
         if(cached!=null) {
             try {
