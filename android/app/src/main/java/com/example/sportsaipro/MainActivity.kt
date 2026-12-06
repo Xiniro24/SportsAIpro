@@ -186,9 +186,9 @@ class MainActivity : Activity() {
         val navItems=listOf(
             "PARTIDOS" to "CALENDARIO DE PARTIDOS",
             "ANÁLISIS" to "ANÁLISIS MANUAL",
-            "DIRECTO" to "PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL",
-            "IA" to "APRENDIZAJE DE LA IA",
-            "AJUSTES" to "CONECTOR SPORTSAPI"
+            "MERCADOS" to "RESULTADOS Y ANÁLISIS",
+            "ESTADÍSTICAS" to "APRENDIZAJE DE LA IA",
+            "PRONÓSTICOS" to "APRENDIZAJE DE LA IA"
         )
         val nav=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(dp(5),dp(5),dp(5),dp(5)); background=rounded(surface,Color.rgb(43,62,84),18f) }
         navItems.forEach { (caption,target) ->
