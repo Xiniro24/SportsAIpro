@@ -344,7 +344,7 @@ private fun H2hSummary(homeId:Int,awayId:Int,history:JSONArray?) {
         Text("No hay historial disponible para estos equipos.",color=Muted,fontSize=12.sp)
         return
     }
-    var homeWins=0; var draws=0; var awayWins=0; var total=0
+    var homeWins=0; var draws=0; var awayWins=0; var over15=0; var over25=0; var btts=0; var total=0; var goals=0
     for(i in 0 until history.length()) {
         val game=history.optJSONObject(i) ?: continue
         if(game.isNull("home_score") || game.isNull("away_score")) continue
@@ -353,15 +353,28 @@ private fun H2hSummary(homeId:Int,awayId:Int,history:JSONArray?) {
         val homeScore=if(hId==homeId) hs else if(aId==homeId) ascore else continue
         val awayScore=if(hId==awayId) hs else if(aId==awayId) ascore else continue
         if(homeScore>awayScore) homeWins++ else if(homeScore==awayScore) draws++ else awayWins++
+        val sum=homeScore+awayScore
+        if(sum>=2) over15++
+        if(sum>=3) over25++
+        if(homeScore>0 && awayScore>0) btts++
+        goals+=sum
         total++
     }
     if(total==0) { Text("Sin resultados históricos completos.",color=Muted,fontSize=12.sp); return }
+    Text("RESULTADOS DIRECTOS",color=White,fontSize=10.sp,fontWeight=FontWeight.Bold)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        H2hCell("VICTORIAS LOCAL",homeWins,total,Lime,Modifier.weight(1f))
-        H2hCell("EMPATES",draws,total,Muted,Modifier.weight(1f))
-        H2hCell("VICTORIAS VISITA",awayWins,total,Mint,Modifier.weight(1f))
+        H2hCell("LOCAL",homeWins,total,Lime,Modifier.weight(1f))
+        H2hCell("EMPATE",draws,total,Muted,Modifier.weight(1f))
+        H2hCell("VISITA",awayWins,total,Mint,Modifier.weight(1f))
     }
-    Text("Frecuencias de los "+total+" enfrentamientos disponibles. Es histórico, no una probabilidad de ganar el próximo partido.",color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=6.dp))
+    Spacer(Modifier.height(10.dp))
+    Text("TENDENCIAS DE GOLES",color=White,fontSize=10.sp,fontWeight=FontWeight.Bold)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        H2hCell("MÁS 1.5",over15,total,Lime,Modifier.weight(1f))
+        H2hCell("MÁS 2.5",over25,total,Mint,Modifier.weight(1f))
+        H2hCell("AMBOS",btts,total,White,Modifier.weight(1f))
+    }
+    Text("Media de goles: "+String.format(java.util.Locale.US,"%.2f",goals.toDouble()/total)+" · Muestra: "+total+" partidos. Son frecuencias históricas, no probabilidades predictivas.",color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=7.dp))
 }
 
 @Composable
