@@ -65,6 +65,12 @@ class MainActivity : Activity() {
     private var historicalAwayShots: Double? = null
     private var historicalHomeShotsOnTarget: Double? = null
     private var historicalAwayShotsOnTarget: Double? = null
+    private var historicalHomeCorners: Double? = null
+    private var historicalAwayCorners: Double? = null
+    private var historicalHomeFouls: Double? = null
+    private var historicalAwayFouls: Double? = null
+    private var historicalHomeYellowCards: Double? = null
+    private var historicalAwayYellowCards: Double? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -276,12 +282,12 @@ class MainActivity : Activity() {
                     expectedHomeShotsOnTarget = historicalHomeShotsOnTarget,
                     expectedAwayShotsOnTarget = historicalAwayShotsOnTarget,
                     expectedYellowCards = historicalExpectedYellowCards,
-                    expectedHomeCorners = homeHistoricalStats.corners,
-                    expectedAwayCorners = awayHistoricalStats.corners,
-                    expectedHomeFouls = homeHistoricalStats.fouls,
-                    expectedAwayFouls = awayHistoricalStats.fouls,
-                    expectedHomeYellowCards = homeHistoricalStats.yellowCards,
-                    expectedAwayYellowCards = awayHistoricalStats.yellowCards
+                    expectedHomeCorners = historicalHomeCorners,
+                    expectedAwayCorners = historicalAwayCorners,
+                    expectedHomeFouls = historicalHomeFouls,
+                    expectedAwayFouls = historicalAwayFouls,
+                    expectedHomeYellowCards = historicalHomeYellowCards,
+                    expectedAwayYellowCards = historicalAwayYellowCards
                 )
             )
             output.removeAllViews()
@@ -613,6 +619,12 @@ class MainActivity : Activity() {
         historicalAwayShots = null
         historicalHomeShotsOnTarget = null
         historicalAwayShotsOnTarget = null
+        historicalHomeCorners = null
+        historicalAwayCorners = null
+        historicalHomeFouls = null
+        historicalAwayFouls = null
+        historicalHomeYellowCards = null
+        historicalAwayYellowCards = null
         val key=apiKey.text.toString().trim()
         status.text="Descargando últimos resultados y estadísticas de $home y $away..."
         network.execute {
@@ -687,6 +699,12 @@ class MainActivity : Activity() {
                     historicalExpectedShots = if(historicalHomeShots!=null && historicalAwayShots!=null) historicalHomeShots!! + historicalAwayShots!! else null
                     historicalExpectedShotsOnTarget = if(historicalHomeShotsOnTarget!=null && historicalAwayShotsOnTarget!=null) historicalHomeShotsOnTarget!! + historicalAwayShotsOnTarget!! else null
                     historicalExpectedYellowCards = if(homeHistoricalStats.yellowCards!=null && awayHistoricalStats.yellowCards!=null) homeHistoricalStats.yellowCards + awayHistoricalStats.yellowCards else null
+                    historicalHomeCorners = homeHistoricalStats.corners
+                    historicalAwayCorners = awayHistoricalStats.corners
+                    historicalHomeFouls = homeHistoricalStats.fouls
+                    historicalAwayFouls = awayHistoricalStats.fouls
+                    historicalHomeYellowCards = homeHistoricalStats.yellowCards
+                    historicalAwayYellowCards = awayHistoricalStats.yellowCards
                     if(h2hForm.matches>0) detail.append("Enfrentamientos directos (desde la perspectiva del equipo local seleccionado): ${h2hForm.matches} partidos · ${"%.2f".format(h2hForm.goalsFor)} goles a favor/partido · ${"%.2f".format(h2hForm.goalsAgainst)} en contra/partido\\n")
                     else detail.append("Enfrentamientos directos: sin datos disponibles en la API.\\n")
                     val hs=matchStats?.optJSONObject("home"); val as_=matchStats?.optJSONObject("away")
