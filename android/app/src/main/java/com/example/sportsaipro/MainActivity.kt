@@ -171,7 +171,7 @@ class MainActivity : Activity() {
         brandRow.addView(label("AI",25f,lime,true))
         brandRow.addView(label("PRO",25f,mint,true))
         brandRow.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
-        brandRow.addView(label("5.1.1",15f,mint,true))
+        brandRow.addView(label("6.0.0",15f,mint,true))
         header.addView(brandRow)
         header.addView(label("CENTRO DE INTELIGENCIA FUTBOLÍSTICA",10f,muted,true).apply {
             letterSpacing=.14f; setPadding(0,dp(5),0,0)
@@ -180,7 +180,7 @@ class MainActivity : Activity() {
         page.addView(label("El fútbol, analizado con datos.",22f,Color.WHITE,true).apply {
             setPadding(dp(2),dp(19),0,dp(3))
         })
-        page.addView(label("Partidos, competiciones y análisis en un solo lugar.",13f,muted))
+        page.addView(label("Calendario, análisis de partidos y constructor de combinadas.",13f,muted))
         actionButton("ABRIR CONSTRUCTOR DE APUESTAS", { startActivity(Intent(this, BetBuilderActivity::class.java)) })
 
         // Compact horizontal navigation, each destination scrolls to a real section.
