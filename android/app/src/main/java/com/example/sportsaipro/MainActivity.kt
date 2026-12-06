@@ -76,6 +76,17 @@ class MainActivity : Activity() {
         page.addView(label("DEPORTE",14f,Color.WHITE))
         sportSpinner=Spinner(this)
         sportSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Fútbol","Baloncesto"))
+        sportSpinner.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                if(loadedMatches.isNotEmpty()) {
+                    loadedMatches=emptyList()
+                    leagueSpinner.adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+                    output.removeAllViews()
+                    status.text="Deporte cambiado. Pulsa CARGAR PARTIDOS DE LA FECHA."
+                }
+            }
+        }
         page.addView(sportSpinner)
         page.addView(label("LIGA / COMPETICIÓN",14f,Color.WHITE))
         leagueSpinner=Spinner(this)
@@ -131,16 +142,16 @@ class MainActivity : Activity() {
         page.addView(liveCorners); page.addView(liveCards)
         button("REGISTRAR ESTADO DEL PARTIDO") { registerLiveManual() }
 
-        heading("CONECTOR SPORTAPI (OPCIONAL)")
-        page.addView(label("Sin clave, la aplicación sigue funcionando en modo manual. SportAPI solo se usa cuando guardas una clave y solicitas partidos.",13f,Color.LTGRAY))
-        apiKey=field("Clave SportAPI (opcional)")
+        heading("CONECTOR SPORTSAPI (OPCIONAL)")
+        page.addView(label("Sin clave, la aplicación sigue funcionando en modo manual. SportsAPI proporciona el calendario y los resultados de fútbol y baloncesto.",13f,Color.LTGRAY))
+        apiKey=field("Clave SportsAPI (sk_live_...)")
         apiKey.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         apiKey.setText(getPreferences(0).getString("sportapi_key","") ?: "")
         page.addView(apiKey)
         button("GUARDAR CLAVE API") {
             val key=apiKey.text.toString().trim()
             if(key.isEmpty()) { getPreferences(0).edit().remove("sportapi_key").apply(); status.text="Modo manual activado. No se necesita API." }
-            else if(!key.startsWith("sk_live_")) status.text="Formato de clave no reconocido. Revisa tu clave SportAPI."
+            else if(!key.startsWith("sk_live_")) status.text="Formato de clave no reconocido. Revisa tu clave SportsAPI."
             else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
         }
         page.addView(label("Los partidos en directo requieren API y conexión. El modo manual no inventa marcadores ni estadísticas oficiales. Las probabilidades no garantizan resultados.",12f,Color.YELLOW))
