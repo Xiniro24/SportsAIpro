@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - sportsaipro-5.0
+      - sportsaipro-5.1-professional-ui
 jobs:
   build:
     runs-on: ubuntu-latest
