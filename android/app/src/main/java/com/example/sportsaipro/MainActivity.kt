@@ -1,6 +1,7 @@
 package com.example.sportsaipro
 
 import android.app.Activity
+import android.content.Intent
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.os.Handler
@@ -180,6 +181,7 @@ class MainActivity : Activity() {
             setPadding(dp(2),dp(19),0,dp(3))
         })
         page.addView(label("Partidos, competiciones y análisis en un solo lugar.",13f,muted))
+        actionButton("ABRIR CONSTRUCTOR DE APUESTAS", { startActivity(Intent(this, BetBuilderActivity::class.java)) })
 
         // Compact horizontal navigation, each destination scrolls to a real section.
         val navItems=listOf(
