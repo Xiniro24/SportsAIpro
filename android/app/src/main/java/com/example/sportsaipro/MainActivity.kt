@@ -133,29 +133,49 @@ class MainActivity : Activity() {
 
     private fun analyzeManual() {
         try {
-            val h=homeName.text.toString().trim().ifEmpty{"Local"}
-            val a=awayName.text.toString().trim().ifEmpty{"Visitante"}
-            val lh=parse(homeGoals,0.0,5.0); val la=parse(awayGoals,0.0,5.0)
-            val c=parse(corners,0.0,20.0); val t=parse(cards,0.0,12.0)
-            val ph=poisson(lh); val pa=poisson(la)
-            var win=0.0; var draw=0.0; var lose=0.0; var o15=0.0; var o25=0.0; var o35=0.0; var btts=0.0
-            for(i in ph.indices) for(j in pa.indices) {
-                val p=ph[i]*pa[j]
-                if(i>j) win+=p else if(i==j) draw+=p else lose+=p
-                if(i+j>=2) o15+=p
-                if(i+j>=3) o25+=p
-                if(i+j>=4) o35+=p
-                if(i>0 && j>0) btts+=p
-            }
-            val report = h+" vs "+a+"\n\nRESULTADO 1X2\nVictoria local: "+pct(win)+"\nEmpate: "+pct(draw)+"\nVictoria visitante: "+pct(lose)+
-                "\n\nGOLES\nMás de 1.5: "+pct(o15)+"\nMás de 2.5: "+pct(o25)+"\nMás de 3.5: "+pct(o35)+"\nAmbos marcan: "+pct(btts)+
-                "\n\nCÓRNERS (media esperada "+String.format(Locale.US,"%.1f",c)+")\nMás de 7.5: "+pct(over(c,8))+"\nMás de 8.5: "+pct(over(c,9))+"\nMás de 9.5: "+pct(over(c,10))+"\nMás de 10.5: "+pct(over(c,11))+
-                "\n\nTARJETAS (media esperada "+String.format(Locale.US,"%.1f",t)+")\nMás de 2.5: "+pct(over(t,3))+"\nMás de 3.5: "+pct(over(t,4))+"\nMás de 4.5: "+pct(over(t,5))+
-                "\n\nModelo Poisson sobre valores introducidos manualmente. No son datos observados ni probabilidades calibradas con una base histórica."
+            val home = homeName.text.toString().trim().ifEmpty { "Local" }
+            val away = awayName.text.toString().trim().ifEmpty { "Visitante" }
+            val homeXg = parse(homeGoals, 0.0, 5.0)
+            val awayXg = parse(awayGoals, 0.0, 5.0)
+            val cornerMean = parse(corners, 0.0, 20.0)
+            val cardMean = parse(cards, 0.0, 12.0)
+
+            val markets = MarketEngine.calculate(
+                MatchModelInput(
+                    homeExpectedGoals = homeXg,
+                    awayExpectedGoals = awayXg,
+                    expectedCorners = cornerMean,
+                    expectedCards = cardMean
+                )
+            )
             output.removeAllViews()
-            output.addView(TextView(this).apply { text=report; textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel) })
-            status.text="Análisis manual completado. Revisa las limitaciones del modelo."
-        } catch (_:Exception) { status.text="Revisa los valores: goles 0–5, córners 0–20 y tarjetas 0–12." }
+            output.addView(TextView(this).apply {
+                text = "$home vs $away\\nMedias introducidas: xG local $homeXg · xG visitante $awayXg · córners $cornerMean · tarjetas $cardMean"
+                textSize = 16f; setTextColor(green); setPadding(12, 12, 12, 12)
+            })
+
+            markets.groupBy { it.category }.forEach { (category, entries) ->
+                output.addView(TextView(this).apply {
+                    text = category.uppercase(Locale.getDefault())
+                    textSize = 17f; setTextColor(green); setPadding(8, 14, 8, 6)
+                })
+                entries.forEach { market ->
+                    output.addView(TextView(this).apply {
+                        text = market.market + "     " + pct(market.probability) +
+                            "\\n" + market.sourceNote
+                        textSize = 14f; setTextColor(Color.WHITE); setPadding(12, 10, 12, 10)
+                        setBackgroundColor(panel)
+                    })
+                }
+            }
+            output.addView(TextView(this).apply {
+                text = "IMPORTANTE: estimaciones Poisson calculadas exclusivamente con las medias introducidas. No proceden de estadísticas verificadas de estos equipos, no están calibradas con resultados históricos y no garantizan aciertos. Los mercados de tiros no se muestran si faltan sus medias."
+                textSize = 12f; setTextColor(Color.YELLOW); setPadding(8, 14, 8, 8)
+            })
+            status.text = "Análisis completado · ${markets.size} mercados calculados con datos manuales."
+        } catch (_: Exception) {
+            status.text = "Revisa los valores: goles 0–5, córners 0–20 y tarjetas 0–12."
+        }
     }
 
     private fun loadMatches(liveOnly:Boolean) {
