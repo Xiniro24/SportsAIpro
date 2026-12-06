@@ -24,7 +24,13 @@ data class MatchModelInput(
     val expectedHomeShots: Double? = null,
     val expectedAwayShots: Double? = null,
     val expectedHomeShotsOnTarget: Double? = null,
-    val expectedAwayShotsOnTarget: Double? = null
+    val expectedAwayShotsOnTarget: Double? = null,
+    val expectedHomeCorners: Double? = null,
+    val expectedAwayCorners: Double? = null,
+    val expectedHomeFouls: Double? = null,
+    val expectedAwayFouls: Double? = null,
+    val expectedHomeYellowCards: Double? = null,
+    val expectedAwayYellowCards: Double? = null
 )
 
 object MarketEngine {
@@ -46,7 +52,9 @@ object MarketEngine {
     private fun confidence(input: MatchModelInput): String {
         val values = listOfNotNull(input.expectedCorners, input.expectedCards, input.expectedYellowCards,
             input.expectedHomeShots, input.expectedAwayShots,
-            input.expectedHomeShotsOnTarget, input.expectedAwayShotsOnTarget)
+            input.expectedHomeShotsOnTarget, input.expectedAwayShotsOnTarget,
+            input.expectedHomeCorners, input.expectedAwayCorners, input.expectedHomeFouls,
+            input.expectedAwayFouls, input.expectedHomeYellowCards, input.expectedAwayYellowCards)
         return when {
             values.size >= 5 -> "Cobertura de datos amplia (sin calibración suficiente)"
             values.size >= 2 -> "Cobertura de datos parcial"
@@ -149,6 +157,12 @@ object MarketEngine {
         addCountMarkets("Córners", input.expectedCorners, listOf(5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5))
         addCountMarkets("Tarjetas totales (media manual)", input.expectedCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
         addCountMarkets("Tarjetas amarillas (media histórica API)", input.expectedYellowCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
+        addCountMarkets("Córners local (media histórica API)", input.expectedHomeCorners, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5))
+        addCountMarkets("Córners visitante (media histórica API)", input.expectedAwayCorners, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5))
+        addCountMarkets("Faltas local (media histórica API)", input.expectedHomeFouls, listOf(5.5, 7.5, 9.5, 11.5, 13.5, 15.5, 17.5))
+        addCountMarkets("Faltas visitante (media histórica API)", input.expectedAwayFouls, listOf(5.5, 7.5, 9.5, 11.5, 13.5, 15.5, 17.5))
+        addCountMarkets("Amarillas local (media histórica API)", input.expectedHomeYellowCards, listOf(0.5, 1.5, 2.5, 3.5, 4.5))
+        addCountMarkets("Amarillas visitante (media histórica API)", input.expectedAwayYellowCards, listOf(0.5, 1.5, 2.5, 3.5, 4.5))
         // Team-level shot markets use each side's own historical sample.
         // Do not split the combined total evenly: home and away rates are distinct.
         addCountMarkets("Tiros local", input.expectedHomeShots,
