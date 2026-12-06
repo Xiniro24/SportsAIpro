@@ -541,3 +541,21 @@ private fun friendlyError(e:Exception):String=when(e) {
     is java.net.SocketTimeoutException -> "SportAPI está tardando demasiado. Inténtalo de nuevo."
     else -> e.message ?: "Error desconocido al conectar con SportAPI."
 }
+
+
+private fun demoLeagues(): List<LeagueItem> = listOf(
+    LeagueItem(101,"LaLiga","España"),
+    LeagueItem(102,"Premier League","Inglaterra"),
+    LeagueItem(103,"Serie A","Italia"),
+    LeagueItem(104,"Bundesliga","Alemania"),
+    LeagueItem(105,"Ligue 1","Francia")
+)
+
+private fun demoFixtures(): List<MatchItem> = listOf(
+    MatchItem(9001,101,"LaLiga · España",0,0,"Real Madrid","Sevilla","–","–","Scheduled","","18:00"),
+    MatchItem(9002,101,"LaLiga · España",0,0,"Barcelona","Real Sociedad","–","–","Scheduled","","20:00"),
+    MatchItem(9003,102,"Premier League · Inglaterra",0,0,"Arsenal","Chelsea","–","–","Scheduled","","17:30"),
+    MatchItem(9004,103,"Serie A · Italia",0,0,"Inter","Roma","–","–","Scheduled","","19:45"),
+    MatchItem(9005,104,"Bundesliga · Alemania",0,0,"Bayern","Dortmund","2","1","LIVE","67'","16:30"),
+    MatchItem(9006,105,"Ligue 1 · Francia",0,0,"PSG","Marseille","–","–","Scheduled","","21:00")
+)
