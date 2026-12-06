@@ -23,7 +23,8 @@ class LearningEngine(context: Context) {
         val hits: Int,
         val observedAccuracy: Double,
         val averagePredictedProbability: Double,
-        val brierScore: Double
+        val brierScore: Double,
+        val logLoss: Double
     )
 
     /** Save one forecast before the event. probability must be between 0 and 1. */
@@ -140,6 +141,10 @@ class LearningEngine(context: Context) {
                 brierScore = values.sumOf { (probability, won) ->
                     val outcome = if (won) 1.0 else 0.0
                     (probability - outcome) * (probability - outcome)
+                } / values.size,
+                logLoss = values.sumOf { (probability, won) ->
+                    val p = probability.coerceIn(0.000001, 0.999999)
+                    if (won) -kotlin.math.ln(p) else -kotlin.math.ln(1.0 - p)
                 } / values.size
             )
         }.sortedByDescending { it.settled }
