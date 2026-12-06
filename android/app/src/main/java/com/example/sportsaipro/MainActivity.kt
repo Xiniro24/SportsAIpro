@@ -518,12 +518,27 @@ class MainActivity : Activity() {
                     else detail.append("Enfrentamientos directos: sin datos disponibles en la API.\\n")
                     val hs=matchStats?.optJSONObject("home"); val as_=matchStats?.optJSONObject("away")
                     if(hs!=null && as_!=null) {
-                        val shots=(hs.optDouble("shots",-1.0)+as_.optDouble("shots",-1.0))
-                        val onTarget=(hs.optDouble("shots_on_target",-1.0)+as_.optDouble("shots_on_target",-1.0))
-                        if(shots>=0) detail.append("Tiros totales del partido: $shots\\n")
-                        if(onTarget>=0) detail.append("Tiros a puerta del partido: $onTarget\\n")
-                        detail.append("Estadísticas del encuentro añadidas cuando la API las ofrece.\\n")
-                    } else detail.append("Estadísticas detalladas de este partido no disponibles.\\n")
+                        detail.append("ESTADÍSTICAS OFICIALES DEL ENCUENTRO (API)\\n")
+                        fun statLine(title:String, field:String, decimals:Int=0) {
+                            val h=hs.optDouble(field,Double.NaN)
+                            val a=as_.optDouble(field,Double.NaN)
+                            if(h.isFinite() && a.isFinite()) {
+                                val pattern=if(decimals>0) "%."+decimals+"f" else "%.0f"
+                                detail.append(title+": "+String.format(Locale.US,pattern,h)+" - "+String.format(Locale.US,pattern,a)+"\\n")
+                            }
+                        }
+                        statLine("Tiros totales","shots")
+                        statLine("Tiros a puerta","shots_on_target")
+                        statLine("Tiros fuera","shots_off_target")
+                        statLine("Faltas","fouls")
+                        statLine("Pases intentados","total_passes")
+                        statLine("Precisión de pase (%)","pass_accuracy",1)
+                        statLine("Entradas","tackles")
+                        statLine("Éxito en entradas (%)","tackle_success",1)
+                        statLine("Paradas","saves")
+                        statLine("Tarjetas amarillas","yellow_cards")
+                        detail.append("Los valores se muestran por equipo: local - visitante.\\n")
+                    } else detail.append("Estadísticas detalladas de este partido no disponibles en la API.\\n")
                     detail.append("Goles esperados: proyección propia que prioriza medias recientes como local/visitante; NO son xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
                     output.removeAllViews()
                     output.addView(TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
