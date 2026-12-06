@@ -237,6 +237,30 @@ class MainActivity : Activity() {
             })
 
             val matchId = matchDate.text.toString() + "|" + home.lowercase(Locale.ROOT) + "|" + away.lowercase(Locale.ROOT)
+            // Quick shortlist: rank all calculated markets by calibrated probability.
+            // Keep this separate from the full market catalogue; probability is not value/odds.
+            val rankedMarkets = markets.map { market ->
+                val key = market.category + "|" + market.market
+                market to learning.calibratedProbability(key, market.probability)
+            }.sortedByDescending { it.second }.take(10)
+            output.addView(TextView(this).apply {
+                text = "SELECCIONES CON MAYOR PROBABILIDAD"
+                textSize = 17f; setTextColor(green); setPadding(8, 16, 8, 6)
+            })
+            output.addView(TextView(this).apply {
+                text = "Ordenadas por probabilidad estimada, no por rentabilidad. Una probabilidad alta no garantiza valor ni acierto."
+                textSize = 11f; setTextColor(Color.LTGRAY); setPadding(8, 0, 8, 8)
+            })
+            rankedMarkets.forEachIndexed { index, pair ->
+                val market = pair.first
+                val calibrated = pair.second
+                output.addView(TextView(this).apply {
+                    text = "${index + 1}. ${market.category} · ${market.market} — ${pct(calibrated)}" +
+                        (if (calibrated != market.probability) " (calibrada)" else "")
+                    textSize = 13f; setTextColor(Color.WHITE); setPadding(12, 8, 12, 8)
+                    setBackgroundColor(panel)
+                })
+            }
             markets.groupBy { it.category }.forEach { (category, entries) ->
                 output.addView(TextView(this).apply {
                     text = category.uppercase(Locale.getDefault())
