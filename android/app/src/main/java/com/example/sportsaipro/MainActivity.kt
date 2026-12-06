@@ -558,6 +558,16 @@ class MainActivity : Activity() {
                             if(id>0 && name.isNotBlank()) leagueNames.add(id to (countryName+" · "+name))
                         }
                     }
+                } else {
+                    val leagueJson=request("/basketball/leagues",key)
+                    val leagueData=leagueJson.optJSONArray("data") ?: JSONArray()
+                    for(i in 0 until leagueData.length()) {
+                        val league=leagueData.optJSONObject(i) ?: continue
+                        val id=league.optInt("id",0)
+                        val name=league.optString("name","").trim()
+                        val country=league.optString("country","").trim()
+                        if(id>0 && name.isNotBlank()) leagueNames.add(id to if(country.isNotBlank()) "$country · $name" else name)
+                    }
                 }
                 if(liveOnly) {
                     val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"
@@ -576,20 +586,15 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     loadedMatches=matches
-                    if(sport=="football") {
-                        val fixtureLeagues=matches.mapNotNull { item ->
-                            val id=item.optInt("league_id",0)
-                            val name=matchLeague(item)
-                            if(id>0 && name.isNotBlank()) id to name else null
-                        }
-                        val all=(leagueNames+fixtureLeagues).distinctBy { it.first }.sortedBy { it.second }
-                        availableLeagueIds=listOf(null)+all.map { it.first }
-                        val labels=listOf("Todas las competiciones")+all.map { it.second }
-                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
-                    } else {
-                        availableLeagueIds=listOf(null)
-                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+                    val fixtureLeagues=matches.mapNotNull { item ->
+                        val id=matchLeagueId(item)
+                        val name=matchLeague(item)
+                        if(id>0 && name.isNotBlank()) id to name else null
                     }
+                    val all=(leagueNames+fixtureLeagues).distinctBy { it.first }.sortedBy { it.second }
+                    availableLeagueIds=listOf(null)+all.map { it.first }
+                    val labels=listOf("Todas las competiciones")+all.map { it.second }
+                    leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
                     renderMatches(sport)
                     val message=(if(liveOnly) "Consulta en directo completada" else "Calendario cargado")+" · "+matches.size+" partidos."
                     status.text=if(matches.isEmpty()) message+" La API respondió, pero no hay partidos para esa fecha." else message
@@ -601,6 +606,11 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun matchLeagueId(item:JSONObject):Int {
+        val nested=item.optJSONObject("league")?.optInt("id",0) ?: 0
+        return if(nested>0) nested else item.optInt("league_id",0)
+    }
+
     private fun matchLeague(item:JSONObject):String {
         val nested=item.optJSONObject("league")?.optString("name","")
         return nested?.takeIf { it.isNotBlank() }
@@ -632,7 +642,7 @@ class MainActivity : Activity() {
         output.removeAllViews()
         val selectedIndex=leagueSpinner.selectedItemPosition.coerceAtLeast(0)
         val selectedLeagueId=availableLeagueIds.getOrNull(selectedIndex)
-        val filtered=loadedMatches.filter { selectedLeagueId==null || it.optInt("league_id",-1)==selectedLeagueId }
+        val filtered=loadedMatches.filter { selectedLeagueId==null || matchLeagueId(it)==selectedLeagueId }
         if(filtered.isEmpty()) {
             output.addView(TextView(this).apply { text="No hay partidos para esta fecha, deporte y competición."; setTextColor(Color.WHITE); setPadding(12,12,12,12) })
             return
@@ -957,7 +967,8 @@ class MainActivity : Activity() {
     private fun request(path:String,key:String):JSONObject {
         var connection:HttpURLConnection?=null
         try {
-            connection=(URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection).apply {                requestMethod="GET"; connectTimeout=20000; readTimeout=30000
+            connection=(URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection).apply {
+                requestMethod="GET"; connectTimeout=15000; readTimeout=25000
                 setRequestProperty("Accept","application/json")
                 setRequestProperty("X-Api-Key",key)
                 setRequestProperty("User-Agent","SportsAIPro-Android/5.0")
