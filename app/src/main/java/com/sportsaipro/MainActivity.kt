@@ -161,7 +161,13 @@ fun SportsAIProApp() {
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            if(demoMode) {
+                Surface(color=Color(0xFF3B321B),shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+                    Text("MODO DEMO · PARTIDOS Y ESTADÍSTICAS SIMULADOS",color=Color(0xFFFFD36A),fontSize=9.sp,fontWeight=FontWeight.Bold,
+                        modifier=Modifier.padding(horizontal=12.dp,vertical=9.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().padding(horizontal=16.dp).clip(RoundedCornerShape(22.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF243E2B),Color(0xFF172B27),Color(0xFF18283A))))
@@ -342,7 +348,7 @@ fun SportsAIProApp() {
                     Spacer(Modifier.height(8.dp))
                     LineupColumn(selectedMatch!!.away,lineupData.optJSONObject("away"))
                 } else Text("Alineaciones pendientes o no disponibles.",color=Muted,fontSize=12.sp)
-                Text("Fuente: SportAPI · ID "+selectedMatch!!.id,color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=12.dp))
+                Text(if(demoMode) "Fuente: datos de demostración · no reales" else "Fuente: SportAPI · ID "+selectedMatch!!.id,color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=12.dp))
             }
         }},
         confirmButton={TextButton(onClick={selectedMatch=null;detail=null;stats=null;events=null;lineups=null;h2h=null;homeTeamData=null;awayTeamData=null}){Text("CERRAR",color=Lime)}}
