@@ -7,8 +7,8 @@ android {
   applicationId 'com.example.sportsaipro3'
   minSdk 23
   targetSdk 35
-  versionCode 50
-  versionName '5.0'
+  versionCode 53
+  versionName '5.0.3'
  }
  compileOptions {
   sourceCompatibility JavaVersion.VERSION_17
