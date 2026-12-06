@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         button("PARTIDOS EN DIRECTO") { loadMatches(true) }
 
         heading("ANÁLISIS MANUAL")
-        page.addView(label("Introduce los promedios esperados. Este modo funciona sin API ni conexión a Internet.",13f,Color.LTGRAY))
+        page.addView(label("Elige un partido del calendario para descargar la forma reciente de ambos equipos y calcular mercados con datos reales disponibles. El modo manual sigue disponible.",13f,Color.LTGRAY))
         homeName=field("Equipo local","Equipo local")
         awayName=field("Equipo visitante","Equipo visitante")
         homeGoals=field("Goles esperados local (0–5)","1.5",true)
@@ -124,7 +124,7 @@ class MainActivity : Activity() {
         button("ANALIZAR PARTIDO") { analyzeManual() }
 
         heading("ANÁLISIS DE BALONCESTO")
-        page.addView(label("Introduce una proyección de puntos por equipo. La desviación indica la variabilidad estimada. Hasta conectar estadísticas históricas reales, estos valores son manuales y no representan datos verificados.",13f,Color.LTGRAY))
+        page.addView(label("Módulo secundario en fase básica. Lo ampliaremos cuando el análisis de fútbol esté validado.",13f,Color.LTGRAY))
         basketballHomePoints=field("Puntos esperados local","112",true)
         basketballAwayPoints=field("Puntos esperados visitante","108",true)
         basketballHomeSd=field("Variabilidad local (desviación)","11.5",true)
@@ -423,7 +423,7 @@ class MainActivity : Activity() {
                 val awayScore=scoreText(item.opt("awayScore"))
                 val state=item.optJSONObject("status")?.optString("description")
                     ?: item.optString("status","No disponible")
-                val startTime=item.optString("start",item.optString("datetime",""))
+                val startTime=item.optString("datetime",item.optString("start",""))
                 val card=TextView(this).apply {
                     text="$home $homeScore - $awayScore $away\\n$startTime · $state"
                     textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
@@ -433,8 +433,11 @@ class MainActivity : Activity() {
                 card.setOnClickListener {
                     if(sport=="football") {
                         homeName.setText(home); awayName.setText(away)
-                        status.text="Partido seleccionado. El análisis actual de mercados es de fútbol."
-                        analyzeManual()
+                        val homeId=item.optInt("home_id",0)
+                        val awayId=item.optInt("away_id",0)
+                        val fixtureId=item.optLong("id",0L)
+                        if(homeId>0 && awayId>0) loadFootballTeamForm(home,away,homeId,awayId,fixtureId)
+                        else status.text="Partido seleccionado, pero la API no devolvió los identificadores de los equipos. Puedes usar el análisis manual."
                     } else {
                         homeName.setText(home); awayName.setText(away)
                         status.text="Partido de baloncesto seleccionado. Introduce o ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
@@ -446,6 +449,70 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadFootballTeamForm(home:String, away:String, homeId:Int, awayId:Int, fixtureId:Long) {
+        val key=apiKey.text.toString().trim()
+        status.text="Descargando últimos resultados y estadísticas de $home y $away..."
+        network.execute {
+            try {
+                val homeJson=request("/teams/$homeId",key)
+                val awayJson=request("/teams/$awayId",key)
+                val homeRows=homeJson.optJSONArray("matches") ?: homeJson.optJSONArray("results") ?: JSONArray()
+                val awayRows=awayJson.optJSONArray("matches") ?: awayJson.optJSONArray("results") ?: JSONArray()
+                val homeForm=teamForm(homeRows,homeId)
+                val awayForm=teamForm(awayRows,awayId)
+                var matchStats:JSONObject?=null
+                if(fixtureId>0) {
+                    try {
+                        val statsJson=request("/fixtures/$fixtureId/stats",key)
+                        if(statsJson.optBoolean("available",false)) matchStats=statsJson.optJSONObject("data")
+                    } catch(_:Exception) { }
+                }
+                runOnUiThread {
+                    if(homeForm.matches==0 || awayForm.matches==0) {
+                        status.text="La API no devolvió suficientes resultados recientes. No se inventarán medias; puedes completar el análisis manual."
+                        return@runOnUiThread
+                    }
+                    homeGoals.setText(String.format(Locale.US,"%.2f",((homeForm.goalsFor+awayForm.goalsAgainst)/2.0).coerceIn(0.1,5.0)))
+                    awayGoals.setText(String.format(Locale.US,"%.2f",((awayForm.goalsFor+homeForm.goalsAgainst)/2.0).coerceIn(0.1,5.0)))
+                    val detail=StringBuilder()
+                    detail.append("FORMA RECIENTE · DATOS DE API\\n")
+                    detail.append("$home: ${homeForm.matches} partidos · ${"%.2f".format(homeForm.goalsFor)} goles a favor/partido · ${"%.2f".format(homeForm.goalsAgainst)} en contra · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
+                    detail.append("$away: ${awayForm.matches} partidos · ${"%.2f".format(awayForm.goalsFor)} goles a favor/partido · ${"%.2f".format(awayForm.goalsAgainst)} en contra · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
+                    val hs=matchStats?.optJSONObject("home"); val as_=matchStats?.optJSONObject("away")
+                    if(hs!=null && as_!=null) {
+                        val shots=(hs.optDouble("shots",-1.0)+as_.optDouble("shots",-1.0))
+                        val onTarget=(hs.optDouble("shots_on_target",-1.0)+as_.optDouble("shots_on_target",-1.0))
+                        if(shots>=0) detail.append("Tiros totales del partido: $shots\\n")
+                        if(onTarget>=0) detail.append("Tiros a puerta del partido: $onTarget\\n")
+                        detail.append("Estadísticas del encuentro añadidas cuando la API las ofrece.\\n")
+                    } else detail.append("Estadísticas detalladas de este partido no disponibles.\\n")
+                    detail.append("Los xG mostrados son una proyección derivada de goles recientes, NO xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
+                    output.removeAllViews()
+                    output.addView(TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
+                    status.text="Datos recientes cargados. Pulsa ANALIZAR PARTIDO para calcular todos los mercados de fútbol."
+                }
+            } catch(e:Exception) { runOnUiThread { status.text="No se pudo descargar la forma de los equipos: ${e.message}. Comprueba la clave API." } }
+        }
+    }
+
+    private data class TeamForm(val matches:Int,val goalsFor:Double,val goalsAgainst:Double,val wins:Int,val draws:Int,val losses:Int)
+    private fun teamForm(rows:JSONArray,teamId:Int):TeamForm {
+        var count=0; var gf=0.0; var ga=0.0; var wins=0; var draws=0; var losses=0
+        for(i in 0 until rows.length()) {
+            val row=rows.optJSONObject(i) ?: continue
+            if(!row.optString("status","FT").equals("FT",true)) continue
+            val hs=row.optInt("home_score",-1); val ascore=row.optInt("away_score",-1)
+            if(hs<0 || ascore<0) continue
+            val isHome=row.optInt("home_id",-1)==teamId
+            val isAway=row.optInt("away_id",-1)==teamId
+            if(!isHome && !isAway) continue
+            val scored=if(isHome) hs else ascore; val conceded=if(isHome) ascore else hs
+            count++; gf+=scored; ga+=conceded
+            when { scored>conceded -> wins++; scored==conceded -> draws++; else -> losses++ }
+            if(count>=10) break
+        }
+        return TeamForm(count,if(count>0) gf/count else 0.0,if(count>0) ga/count else 0.0,wins,draws,losses)
+    }
     private fun request(path:String,key:String):JSONObject {
         var connection:HttpURLConnection?=null
         try {
