@@ -121,7 +121,7 @@ class MainActivity : Activity() {
         fun heading(value: String) { page.addView(label(value,19f,green)) }
         fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
-        page.addView(label("SPORTSAIPRO 4.3",29f,green))
+        page.addView(label("SPORTSAIPRO 5.0",29f,green))
         page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
 
         heading("CALENDARIO DE PARTIDOS")
@@ -876,7 +876,7 @@ class MainActivity : Activity() {
             connection=(URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection).apply {                requestMethod="GET"; connectTimeout=20000; readTimeout=30000
                 setRequestProperty("Accept","application/json")
                 setRequestProperty("X-Api-Key",key)
-                setRequestProperty("User-Agent","SportsAIPro-Android/4.3")
+                setRequestProperty("User-Agent","SportsAIPro-Android/5.0")
             }
             val code=connection.responseCode
             val stream=if(code in 200..299) connection.inputStream else connection.errorStream
