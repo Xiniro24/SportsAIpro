@@ -531,22 +531,6 @@ class MainActivity : Activity() {
         network.execute {
             try {
                 val matches=ArrayList<JSONObject>()
-                val leagueNames=ArrayList<Pair<Int,String>>()
-                if(sport=="football") {
-                    val leagueJson=request("/leagues",key)
-                    val leagueData=leagueJson.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until leagueData.length()) {
-                        val country=leagueData.optJSONObject(i) ?: continue
-                        val countryName=country.optString("country","").ifBlank { "Otras competiciones" }
-                        val nested=country.optJSONArray("leagues") ?: JSONArray()
-                        for(j in 0 until nested.length()) {
-                            val league=nested.optJSONObject(j) ?: continue
-                            val id=league.optInt("id",0)
-                            val name=league.optString("name","").trim()
-                            if(id>0 && name.isNotBlank()) leagueNames.add(id to (countryName+" · "+name))
-                        }
-                    }
-                }
                 if(liveOnly) {
                     val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"
                     val json=request(livePath,key)
@@ -565,12 +549,14 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     loadedMatches=matches
                     if(sport=="football") {
+                        // El selector solo muestra competiciones que realmente tienen partidos en esta fecha.
+                        // Evita cargar cientos de ligas sin encuentros y permite filtrar el calendario visible.
                         val fixtureLeagues=matches.mapNotNull { item ->
-                            val id=item.optInt("league_id",0)
-                            val name=matchLeague(item)
+                            val id=matchLeagueId(item)
+                            val name=matchLeagueLabel(item)
                             if(id>0 && name.isNotBlank()) id to name else null
                         }
-                        val all=(leagueNames+fixtureLeagues).distinctBy { it.first }.sortedBy { it.second }
+                        val all=fixtureLeagues.distinctBy { it.first }.sortedBy { it.second }
                         availableLeagueIds=listOf(null)+all.map { it.first }
                         val labels=listOf("Todas las competiciones")+all.map { it.second }
                         leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
@@ -589,10 +575,22 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun matchLeagueId(item:JSONObject):Int {
+        val direct=item.optInt("league_id",0)
+        if(direct>0) return direct
+        return item.optJSONObject("league")?.optInt("id",0) ?: 0
+    }
+
     private fun matchLeague(item:JSONObject):String {
         val nested=item.optJSONObject("league")?.optString("name","")
         return nested?.takeIf { it.isNotBlank() }
             ?: item.optString("league_name","Competición").ifBlank { "Competición" }
+    }
+
+    private fun matchLeagueLabel(item:JSONObject):String {
+        val league=matchLeague(item)
+        val country=item.optString("league_zone",item.optString("country","")).trim()
+        return if(country.isNotBlank() && country!="null") "$country · $league" else league
     }
 
     private fun matchTeamName(item:JSONObject, side:String):String {
@@ -620,7 +618,7 @@ class MainActivity : Activity() {
         output.removeAllViews()
         val selectedIndex=leagueSpinner.selectedItemPosition.coerceAtLeast(0)
         val selectedLeagueId=availableLeagueIds.getOrNull(selectedIndex)
-        val filtered=loadedMatches.filter { selectedLeagueId==null || it.optInt("league_id",-1)==selectedLeagueId }
+        val filtered=loadedMatches.filter { selectedLeagueId==null || matchLeagueId(it)==selectedLeagueId }
         fun rounded(color:Int, stroke:Int=0)=android.graphics.drawable.GradientDrawable().apply {
             setColor(color); cornerRadius=18f*resources.displayMetrics.density
             if(stroke!=0) setStroke((1*resources.displayMetrics.density).toInt().coerceAtLeast(1),stroke)
