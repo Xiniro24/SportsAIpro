@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             liveHandler.postDelayed(this, 60_000L)
         }
     }
-    private lateinit var apiKey: EditText // Compatibilidad interna; ya no se solicita en pantalla.\n    private lateinit var matchDate: EditText
+    private lateinit var matchDate: EditText
     private lateinit var sportSpinner: Spinner
     private lateinit var leagueSpinner: Spinner
     private var loadedMatches: List<JSONObject> = emptyList()
@@ -246,7 +246,8 @@ class MainActivity : Activity() {
         actionButton("ACTIVAR ACTUALIZACIÓN EN DIRECTO",{ startLiveAutoRefresh() },true)
         actionButton("DETENER ACTUALIZACIÓN",{ stopLiveAutoRefresh() },true)
 
-        section("RESULTADOS Y ANÁLISIS")        status=label("Consulta el calendario gratuito basado en datos públicos. Selecciona una fecha y busca partidos reales.",12f,Color.YELLOW)
+        section("RESULTADOS Y ANÁLISIS")
+        status=label("Consulta el calendario gratuito basado en datos públicos. Selecciona una fecha y busca partidos reales.",12f,Color.YELLOW)
         status.setPadding(dp(13),dp(12),dp(13),dp(12)); status.background=rounded(surface,Color.rgb(48,68,91),14f)
         page.addView(status)
         output=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -289,7 +290,9 @@ class MainActivity : Activity() {
         listOf(liveMinute,liveHomeScore,liveAwayScore,liveCorners,liveCards).forEach { page.addView(it) }
         actionButton("REGISTRAR ESTADO DEL PARTIDO",{ registerLiveManual() },true)
 
-        section("FUENTES DE DATOS")\n        page.addView(label("Calendario y resultados: CSV públicos de Open-Matchday. Sin registro, clave API ni suscripción. La cobertura de estadísticas varía por competición.",11f,Color.YELLOW))\n        setContentView(scroll)
+        section("FUENTES DE DATOS")
+        page.addView(label("Calendario y resultados: CSV públicos de Open-Matchday. Sin registro, clave API ni suscripción. La cobertura de estadísticas varía por competición.",11f,Color.YELLOW))
+        setContentView(scroll)
     }
 
     private fun chooseMatchDate() {
@@ -461,7 +464,8 @@ class MainActivity : Activity() {
 
     private fun analyzeBasketball() {
         try {
-            val home = homeName.text.toString().trim().ifEmpty { "Local" }            val away = awayName.text.toString().trim().ifEmpty { "Visitante" }
+            val home = homeName.text.toString().trim().ifEmpty { "Local" }
+            val away = awayName.text.toString().trim().ifEmpty { "Visitante" }
             val markets = BasketballEngine.calculate(BasketballInput(
                 homeExpectedPoints = parse(basketballHomePoints, 40.0, 180.0),
                 awayExpectedPoints = parse(basketballAwayPoints, 40.0, 180.0),
@@ -662,7 +666,8 @@ class MainActivity : Activity() {
                         val d=(48*resources.displayMetrics.density).toInt()
                         layoutParams=LinearLayout.LayoutParams(d,d)
                     }
-                    block.addView(crest)                    block.addView(text(name,12f,Color.WHITE,true).apply {
+                    block.addView(crest)
+                    block.addView(text(name,12f,Color.WHITE,true).apply {
                         gravity=align; maxLines=2; setPadding(0,7,0,0)
                     })
                     return block
