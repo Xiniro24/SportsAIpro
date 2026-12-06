@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -118,6 +119,14 @@ fun SportsAIProApp() {
     }
 
     LaunchedEffect(apiKey) { if(apiKey.isNotBlank()) { loadLeagues(); loadFixtures() } }
+    LaunchedEffect(tab,apiKey,date) {
+        if(tab=="EN DIRECTO" && apiKey.isNotBlank()) {
+            while(true) {
+                delay(120_000)
+                loadFixtures()
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(background=Ink,surface=Panel,primary=Lime,onPrimary=Ink,onBackground=White,onSurface=White,secondary=Mint)) {
         Column(Modifier.fillMaxSize().background(Ink)) {
