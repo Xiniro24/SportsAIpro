@@ -689,11 +689,23 @@ class MainActivity : Activity() {
                 card.setOnClickListener {
                     if(sport=="football") {
                         homeName.setText(home); awayName.setText(away)
-                        val homeId=item.optInt("home_id",0)
-                        val awayId=item.optInt("away_id",0)
-                        val fixtureId=item.optLong("id",0L)
-                        if(homeId>0 && awayId>0) loadFootballTeamForm(home,away,homeId,awayId,fixtureId)
-                        else { status.text="Partido real de Open-Matchday seleccionado. La ficha histórica detallada se habilitará solo cuando haya muestra verificable; no se usarán valores manuales ni ficticios."; }
+                        val leagueId=item.optInt("league_id",0)
+                        status.text="Consultando resultados históricos públicos de $home y $away…"
+                        network.execute {
+                            try {
+                                val report=OpenMatchdayRepository.historicalReport(leagueId,home,away)
+                                runOnUiThread {
+                                    output.removeAllViews()
+                                    output.addView(TextView(this).apply {
+                                        text=report; textSize=14f; setTextColor(Color.WHITE)
+                                        setPadding(16,16,16,16); setBackgroundColor(panel)
+                                    })
+                                    status.text="Informe histórico cargado · fuente pública Open-Matchday."
+                                }
+                            } catch(e:Exception) {
+                                runOnUiThread { status.text="No se pudo cargar el histórico: ${e.message ?: "error de conexión"}." }
+                            }
+                        }
                     } else {
                         homeName.setText(home); awayName.setText(away)
                         status.text="Partido seleccionado: $home - $away. Ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
