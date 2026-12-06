@@ -31,7 +31,7 @@ class MainActivity : Activity() {
         override fun run() {
             if (!liveAutoRefresh) return
             if (!liveRequestRunning) loadMatches(true)
-            liveHandler.postDelayed(this, 60_000L)
+            liveHandler.postDelayed(this, 30*60_000L)
         }
     }
     private lateinit var apiKey: EditText
@@ -86,13 +86,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (liveAutoRefresh) liveHandler.postDelayed(liveRefreshTask, 60_000L)
+        if (liveAutoRefresh) liveHandler.postDelayed(liveRefreshTask, 30*60_000L)
     }
 
     private fun startLiveAutoRefresh() {
         liveAutoRefresh = true
         liveHandler.removeCallbacks(liveRefreshTask)
-        liveHandler.postDelayed(liveRefreshTask, 60_000L)
+        liveHandler.postDelayed(liveRefreshTask, 30*60_000L)
         loadMatches(true)
     }
 
@@ -120,7 +120,7 @@ class MainActivity : Activity() {
         }
         fun heading(value: String) { page.addView(label(value,19f,green)) }        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
-        page.addView(label("SPORTSAIPRO 4.3",29f,green))
+        page.addView(label("SPORTSAIPRO 4.4",29f,green))
         page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
 
         heading("CALENDARIO DE PARTIDOS")
@@ -252,7 +252,7 @@ class MainActivity : Activity() {
             val away=parse(liveAwayScore,0.0,20.0).toInt()
             val cornerCount=parse(liveCorners,0.0,30.0).toInt()
             val cardCount=parse(liveCards,0.0,20.0).toInt()
-            val report="REGISTRO MANUAL · EN DIRECTO\\nMinuto: "+minute+"\\nMarcador: "+home+" - "+away+"\\nCórners acumulados: "+cornerCount+"\\nTarjetas acumuladas: "+cardCount+"\\n\\nEste registro refleja únicamente los datos introducidos. No genera probabilidades en vivo sin un modelo temporal y datos adicionales."
+            val report="REGISTRO MANUAL · EN DIRECTO\nMinuto: "+minute+"\nMarcador: "+home+" - "+away+"\nCórners acumulados: "+cornerCount+"\nTarjetas acumuladas: "+cardCount+"\n\nEste registro refleja únicamente los datos introducidos. No genera probabilidades en vivo sin un modelo temporal y datos adicionales."
             output.removeAllViews()
             output.addView(TextView(this).apply { text=report; textSize=16f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel) })
             status.text="Estado del partido registrado manualmente."
@@ -291,7 +291,7 @@ class MainActivity : Activity() {
             )
             output.removeAllViews()
             output.addView(TextView(this).apply {
-                text = "$home vs $away\\nGoles esperados: $homeXg - $awayXg · córners: $cornerMean · tarjetas: $cardMean" + (if(historicalExpectedShots!=null) "\\nTiros y tiros a puerta: medias históricas de API" else "\\nTiros: sin medias históricas disponibles")
+                text = "$home vs $away\nGoles esperados: $homeXg - $awayXg · córners: $cornerMean · tarjetas: $cardMean" + (if(historicalExpectedShots!=null) "\nTiros y tiros a puerta: medias históricas de API" else "\nTiros: sin medias históricas disponibles")
                 textSize = 16f; setTextColor(green); setPadding(12, 12, 12, 12)
             })
 
@@ -343,7 +343,7 @@ class MainActivity : Activity() {
                     card.addView(TextView(this).apply {
                         text = market.market + "     " + pct(calibrated) +
                             (if (calibrated != market.probability) " (calibrada)" else "") +
-                            "\\n" + market.sourceNote
+                            "\n" + market.sourceNote
                         textSize = 14f; setTextColor(Color.WHITE)
                     })
                     card.addView(TextView(this).apply {
@@ -398,10 +398,10 @@ class MainActivity : Activity() {
                 awayPointsStdDev = parse(basketballAwaySd, 5.0, 25.0)
             ))
             output.removeAllViews()
-            output.addView(TextView(this).apply { text = "$home vs $away\\nProyección manual de puntos · no son estadísticas oficiales del partido."; textSize=16f; setTextColor(green); setPadding(12,12,12,12) })
+            output.addView(TextView(this).apply { text = "$home vs $away\nProyección manual de puntos · no son estadísticas oficiales del partido."; textSize=16f; setTextColor(green); setPadding(12,12,12,12) })
             markets.groupBy { it.category }.forEach { (category, entries) ->
                 output.addView(TextView(this).apply { text=category.uppercase(Locale.getDefault()); textSize=17f; setTextColor(green); setPadding(8,14,8,6) })
-                entries.forEach { market -> output.addView(TextView(this).apply { text=market.market+"     "+pct(market.probability)+"\\n"+market.note; textSize=14f; setTextColor(Color.WHITE); setPadding(12,10,12,10); setBackgroundColor(panel) }) }
+                entries.forEach { market -> output.addView(TextView(this).apply { text=market.market+"     "+pct(market.probability)+"\n"+market.note; textSize=14f; setTextColor(Color.WHITE); setPadding(12,10,12,10); setBackgroundColor(panel) }) }
             }
             output.addView(TextView(this).apply { text="MODELO INICIAL: aproximación normal a partir de puntos y variabilidad introducidos manualmente. No incluye aún ritmo, eficiencia, lesiones, descanso, localía ni datos de jugadores. No garantiza resultados."; textSize=12f; setTextColor(Color.YELLOW); setPadding(8,14,8,8) })
             status.text="Análisis inicial de baloncesto completado · "+markets.size+" estimaciones."
@@ -425,7 +425,7 @@ class MainActivity : Activity() {
         if (stats.isEmpty()) return
         stats.forEach { item ->
             learningPanel.addView(TextView(this).apply {
-                text = item.market + "\\nMuestra: " + item.settled +
+                text = item.market + "\nMuestra: " + item.settled +
                     " · Aciertos: " + item.hits +
                     " · Precisión: " + pct(item.observedAccuracy) +
                     " · Prob. media pronosticada: " + pct(item.averagePredictedProbability) +
@@ -579,7 +579,7 @@ class MainActivity : Activity() {
                 val state=matchStatus(item)
                 val startTime=matchStartTime(item)
                 val card=TextView(this).apply {
-                    text="$home $homeScore - $awayScore $away\\n$startTime · $state"
+                    text="$home $homeScore - $awayScore $away\n$startTime · $state"
                     textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
                 }
                 val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,8); card.layoutParams=p
@@ -655,13 +655,13 @@ class MainActivity : Activity() {
                 if(any) used++
             } catch(_:Exception) { }
         }
-        if(used==0) return HistoricalTeamStats("Medias históricas de tiros, faltas, tarjetas y córners: no disponibles en la muestra consultada.\\n",null,null,null)
+        if(used==0) return HistoricalTeamStats("Medias históricas de tiros, faltas, tarjetas y córners: no disponibles en la muestra consultada.\n",null,null,null)
         val summary=fields.mapNotNull { (field,label) ->
             val n=counts[field] ?: 0
             if(n==0) null else "$label ${"%.1f".format(Locale.US,(totals[field] ?: 0.0)/n)}"
         }.joinToString(" · ")
         fun avg(field:String):Double? { val n=counts[field] ?: 0; return if(n>0) (totals[field] ?: 0.0)/n else null }
-        return HistoricalTeamStats("Media por partido en $used de hasta 5 encuentros finalizados (SportsAPI Pro): $summary\\n",
+        return HistoricalTeamStats("Media por partido en $used de hasta 5 encuentros finalizados (SportsAPI Pro): $summary\n",
             avg("totalShotsOnGoal"),avg("shotsOnGoal"),avg("yellowCards"),avg("corners"),avg("fouls"))
     }
 
@@ -766,32 +766,32 @@ class MainActivity : Activity() {
                     historicalHomeYellowCards=homeStats.yellowCards
                     historicalAwayYellowCards=awayStats.yellowCards
                     val out=StringBuilder()
-                    out.append("FORMA RECIENTE · SPORTSAPI PRO\\n")
-                    out.append("$home: ${homeForm.matches} partidos · ${homeForm.recentForm} · ${"%.2f".format(homeForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(homeForm.goalsFor)} GF/partido · ${"%.2f".format(homeForm.goalsAgainst)} GC/partido · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
-                    out.append("$away: ${awayForm.matches} partidos · ${awayForm.recentForm} · ${"%.2f".format(awayForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(awayForm.goalsFor)} GF/partido · ${"%.2f".format(awayForm.goalsAgainst)} GC/partido · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
+                    out.append("FORMA RECIENTE · SPORTSAPI PRO\n")
+                    out.append("$home: ${homeForm.matches} partidos · ${homeForm.recentForm} · ${"%.2f".format(homeForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(homeForm.goalsFor)} GF/partido · ${"%.2f".format(homeForm.goalsAgainst)} GC/partido · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\n")
+                    out.append("$away: ${awayForm.matches} partidos · ${awayForm.recentForm} · ${"%.2f".format(awayForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(awayForm.goalsFor)} GF/partido · ${"%.2f".format(awayForm.goalsAgainst)} GC/partido · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\n")
                     out.append(homeStats.summary).append(awayStats.summary)
                     val duel=h2h?.optJSONObject("teamDuel")
-                    if(duel!=null) out.append("CARA A CARA: ${duel.optInt("homeWins",0)} victorias local · ${duel.optInt("draws",0)} empates · ${duel.optInt("awayWins",0)} victorias visitante\\n")
+                    if(duel!=null) out.append("CARA A CARA: ${duel.optInt("homeWins",0)} victorias local · ${duel.optInt("draws",0)} empates · ${duel.optInt("awayWins",0)} victorias visitante\n")
                     if(stats!=null) {
-                        out.append("\\nESTADÍSTICAS OFICIALES\\n")
+                        out.append("\nESTADÍSTICAS OFICIALES\n")
                         val periods=stats?.optJSONArray("statistics") ?: JSONArray()
                         var all:JSONObject?=null
                         for(i in 0 until periods.length()) { val p=periods.optJSONObject(i) ?: continue; if(p.optString("period")=="ALL") { all=p; break } }
                         val groups=all?.optJSONArray("groups") ?: JSONArray()
                         for(i in 0 until groups.length()) {
                             val group=groups.optJSONObject(i) ?: continue
-                            out.append("\\n").append(group.optString("groupName","Estadísticas")).append("\\n")
+                            out.append("\n").append(group.optString("groupName","Estadísticas")).append("\n")
                             val items=group.optJSONArray("statisticsItems") ?: JSONArray()
                             for(j in 0 until items.length()) {
                                 val item=items.optJSONObject(j) ?: continue
                                 val name=item.optString("name","")
-                                if(name.isNotBlank()) out.append(name).append(": ").append(item.optString("home","-")).append(" - ").append(item.optString("away","-")).append("\\n")
+                                if(name.isNotBlank()) out.append(name).append(": ").append(item.optString("home","-")).append(" - ").append(item.optString("away","-")).append("\n")
                             }
                         }
-                        if(groups.length()==0) out.append("Sin estadísticas detalladas para esta competición.\\n")
-                    } else out.append("\\nEstadísticas del partido no disponibles.\\n")
+                        if(groups.length()==0) out.append("Sin estadísticas detalladas para esta competición.\n")
+                    } else out.append("\nEstadísticas del partido no disponibles.\n")
                     if(lineups!=null) {
-                        out.append("\\nALINEACIONES\\n")
+                        out.append("\nALINEACIONES\n")
                         for(side in listOf("home","away")) {
                             val team=lineups?.optJSONObject(side) ?: continue
                             val players=team.optJSONArray("players") ?: JSONArray()
@@ -804,19 +804,19 @@ class MainActivity : Activity() {
                                 val shirt=entry.optString("shirtNumber",player.optString("jerseyNumber",""))
                                 names.add((if(shirt.isNotBlank()) "$shirt. " else "")+name)
                             }
-                            out.append((if(side=="home") home else away)+" · "+team.optString("formation","formación no disponible")+": "+if(names.isEmpty()) "No disponible" else names.joinToString(", ")+"\\n")
+                            out.append((if(side=="home") home else away)+" · "+team.optString("formation","formación no disponible")+": "+if(names.isEmpty()) "No disponible" else names.joinToString(", ")+"\n")
                         }
-                    } else out.append("\\nAlineaciones todavía no publicadas.\\n")
+                    } else out.append("\nAlineaciones todavía no publicadas.\n")
                     if(incidents!=null && incidents!!.length()>0) {
-                        out.append("\\nEVENTOS\\n")
+                        out.append("\nEVENTOS\n")
                         for(i in 0 until incidents!!.length()) {
                             val item=incidents!!.optJSONObject(i) ?: continue
                             val minute=item.optString("time","")
                             val type=item.optString("incidentType",item.optString("text","evento"))
-                            out.append((if(minute.isNotBlank()) "$minute' · " else "")+type+"\\n")
+                            out.append((if(minute.isNotBlank()) "$minute' · " else "")+type+"\n")
                         }
-                    } else out.append("\\nEventos todavía no disponibles.\\n")
-                    out.append("\\nLas proyecciones son cálculos propios basados en la forma reciente; no son predicciones oficiales. No se inventan estadísticas ausentes.")
+                    } else out.append("\nEventos todavía no disponibles.\n")
+                    out.append("\nLas proyecciones son cálculos propios basados en la forma reciente; no son predicciones oficiales. No se inventan estadísticas ausentes.")
                     output.removeAllViews()
                     output.addView(TextView(this).apply { text=out.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
                     status.text="Datos SportsAPI Pro cargados. Pulsa ANALIZAR PARTIDO para calcular los mercados."
@@ -836,7 +836,7 @@ class MainActivity : Activity() {
                 requestMethod="GET"; connectTimeout=20000; readTimeout=30000
                 setRequestProperty("Accept","application/json")
                 setRequestProperty("x-api-key",key)
-                setRequestProperty("User-Agent","SportsAIPro-Android/4.3-SportsAPIPro")
+                setRequestProperty("User-Agent","SportsAIPro-Android/4.4-SportsAPIPro")
             }
             val code=connection.responseCode
             val stream=if(code in 200..299) connection.inputStream else connection.errorStream
