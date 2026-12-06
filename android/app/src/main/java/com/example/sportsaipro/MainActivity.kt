@@ -553,7 +553,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // Media de estadísticas oficiales de hasta dos partidos finalizados recientes.
+    // Media de estadísticas oficiales de hasta cinco partidos finalizados recientes.
     // Las respuestas se cachean y nunca se usa el partido objetivo.
     private data class HistoricalTeamStats(
         val summary:String,
@@ -571,7 +571,7 @@ class MainActivity : Activity() {
             if(!row.optString("status","").equals("FT",true)) continue
             if(row.optInt("home_id",-1)!=teamId && row.optInt("away_id",-1)!=teamId) continue
             if(row.optLong("id",0L)>0L) recent.add(row)
-            if(recent.size>=2) break
+            if(recent.size>=5) break
         }
         if(recent.isEmpty()) return HistoricalTeamStats("Estadísticas históricas: sin partidos recientes identificables.\\n",null,null,null)
         val fields=listOf("shots" to "tiros","shots_on_target" to "tiros a puerta","fouls" to "faltas","yellow_cards" to "amarillas","corners" to "córners")
@@ -608,7 +608,7 @@ class MainActivity : Activity() {
         val yellowCards=if((counts["yellow_cards"] ?: 0)>0) (totals["yellow_cards"] ?: 0.0)/(counts["yellow_cards"] ?: 1) else null
         val corners=if((counts["corners"] ?: 0)>0) (totals["corners"] ?: 0.0)/(counts["corners"] ?: 1) else null
         val fouls=if((counts["fouls"] ?: 0)>0) (totals["fouls"] ?: 0.0)/(counts["fouls"] ?: 1) else null
-        return HistoricalTeamStats("Media por partido en $used encuentros recientes (API): $summary\\n",shots,shotsOnTarget,yellowCards,corners,fouls)
+        return HistoricalTeamStats("Media por partido en $used de hasta 5 encuentros recientes (API): $summary\\n",shots,shotsOnTarget,yellowCards,corners,fouls)
     }
 
     private fun loadFootballTeamForm(home:String, away:String, homeId:Int, awayId:Int, fixtureId:Long) {
