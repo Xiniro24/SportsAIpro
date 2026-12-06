@@ -68,8 +68,8 @@ class MainActivity : Activity() {
         fun heading(value: String) { page.addView(label(value,19f,green)) }
         fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
-        page.addView(label("SPORTSAIPRO 4.0",29f,green))
-        page.addView(label("Análisis híbrido de fútbol · API opcional · modo manual",14f,Color.LTGRAY))
+        page.addView(label("SPORTSAIPRO 4.2",29f,green))
+        page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
 
         heading("CALENDARIO DE PARTIDOS")
         page.addView(label("Elige el día que quieres consultar. Después podrás cargar los encuentros de esa fecha.",13f,Color.LTGRAY))
@@ -330,18 +330,18 @@ class MainActivity : Activity() {
             try {
                 val matches=ArrayList<JSONObject>()
                 if(liveOnly) {
-                    val json=request("/v2/livescores?sport=$sport",key)
+                    val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"\n                    val json=request(livePath,key)
                     val data=json.optJSONArray("data") ?: JSONArray()
                     for(i in 0 until data.length()) data.optJSONObject(i)?.let { matches.add(it) }
                 } else {
                     var cursor:String?=null
                     var pageCount=0
                     do {
-                        val cursorPart=cursor?.let { "&cursor="+java.net.URLEncoder.encode(it,"UTF-8") } ?: ""
-                        val json=request("/v2/fixtures?date=$date&sport=$sport&tz=Europe%2FMadrid$cursorPart",key)
+                        val endpoint=if(sport=="basketball") "/basketball/games/date/$date?tz=Europe%2FMadrid" else "/fixtures/date/$date"
+                        val json=request(endpoint,key)
                         val data=json.optJSONArray("data") ?: JSONArray()
                         for(i in 0 until data.length()) data.optJSONObject(i)?.let { matches.add(it) }
-                        cursor=json.optJSONObject("meta")?.optString("nextCursor")?.takeIf { it.isNotBlank() && it!="null" }
+                        cursor=null
                         pageCount++
                     } while(cursor!=null && pageCount<100)
                 }
@@ -359,7 +359,7 @@ class MainActivity : Activity() {
     }
 
     private fun matchLeague(item:JSONObject):String {
-        return item.optJSONObject("league")?.optString("name","Competición") ?: "Competición"
+        return item.optJSONObject("league")?.optString("name","Competición") ?: item.optString("league_name","Competición")
     }
 
     private fun scoreText(value:Any?):String {
@@ -409,11 +409,11 @@ class MainActivity : Activity() {
     private fun request(path:String,key:String):JSONObject {
         var connection:HttpURLConnection?=null
         try {
-            connection=(URL("https://api.sportsapi.app"+path).openConnection() as HttpURLConnection).apply {
+            connection=(URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection).apply {
                 requestMethod="GET"; connectTimeout=20000; readTimeout=30000
                 setRequestProperty("Accept","application/json")
-                setRequestProperty("Authorization","Bearer "+key)
-                setRequestProperty("User-Agent","SportsAIPro-Android/4.1")
+                setRequestProperty("X-Api-Key",key)
+                setRequestProperty("User-Agent","SportsAIPro-Android/4.2")
             }
             val code=connection.responseCode
             val stream=if(code in 200..299) connection.inputStream else connection.errorStream
