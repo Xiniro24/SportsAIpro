@@ -620,6 +620,7 @@ class MainActivity : Activity() {
                 val h2hForm=teamForm(h2hRows,homeId)
                 var matchStats:JSONObject?=null
                 var lineups:JSONObject?=null
+                var matchEvents:JSONArray?=null
                 if(fixtureId>0) {
                     try {
                         val statsJson=request("/fixtures/$fixtureId/stats",key)
@@ -629,6 +630,16 @@ class MainActivity : Activity() {
                     try {
                         val lineupJson=request("/fixtures/$fixtureId/lineups",key)
                         if(lineupJson.optBoolean("available",false)) lineups=lineupJson.optJSONObject("data")
+                    } catch(_:Exception) { }
+                    // Events are fetched fresh so goals, cards and substitutions are current.
+                    try {
+                        val eventsJson=request("/fixtures/$fixtureId/events",key)
+                        if(eventsJson.optBoolean("available",false)) {
+                            val eventData=eventsJson.optJSONObject("data")
+                            matchEvents=eventsJson.optJSONArray("data")
+                                ?: eventData?.optJSONArray("events")
+                                ?: eventData?.optJSONArray("items")
+                        }
                     } catch(_:Exception) { }
                 }
                 runOnUiThread {
@@ -706,6 +717,19 @@ class MainActivity : Activity() {
                         appendLineup("home",home)
                         appendLineup("away",away)
                     } else detail.append("\nAlineaciones: todavía no publicadas o no disponibles para este encuentro.\n")
+                    if(matchEvents!=null && matchEvents!!.length()>0) {
+                        detail.append("\nEVENTOS DEL ENCUENTRO (API)\n")
+                        for(i in 0 until matchEvents!!.length()) {
+                            val event=matchEvents!!.optJSONObject(i) ?: continue
+                            val type=event.optString("event_type",event.optString("type","evento")).replace("_"," ")
+                            val team=event.optString("team_name",event.optString("team_side",""))
+                            val player=event.optString("player_name",event.optString("player",""))
+                            val minute=event.optString("minute","").takeIf { it.isNotBlank() && it!="null" }
+                            val extra=event.optString("extra_info","").takeIf { it.isNotBlank() && it!="null" }
+                            val parts=listOfNotNull(minute?.let { "$it'" },type,player.takeIf { it.isNotBlank() },team.takeIf { it.isNotBlank() },extra)
+                            detail.append(parts.joinToString(" · ")+"\n")
+                        }
+                    } else detail.append("\nEventos: no disponibles o todavía no registrados por la API.\n")
                     detail.append("Goles esperados: proyección propia que prioriza medias recientes como local/visitante; NO son xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
                     output.removeAllViews()
                     output.addView(TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
