@@ -22,7 +22,8 @@ class LearningEngine(context: Context) {
         val settled: Int,
         val hits: Int,
         val observedAccuracy: Double,
-        val averagePredictedProbability: Double
+        val averagePredictedProbability: Double,
+        val brierScore: Double
     )
 
     /** Save one forecast before the event. probability must be between 0 and 1. */
@@ -135,7 +136,11 @@ class LearningEngine(context: Context) {
                 settled = values.size,
                 hits = hits,
                 observedAccuracy = hits.toDouble() / values.size,
-                averagePredictedProbability = values.sumOf { it.first } / values.size
+                averagePredictedProbability = values.sumOf { it.first } / values.size,
+                brierScore = values.sumOf { (probability, won) ->
+                    val outcome = if (won) 1.0 else 0.0
+                    (probability - outcome) * (probability - outcome)
+                } / values.size
             )
         }.sortedByDescending { it.settled }
     }
