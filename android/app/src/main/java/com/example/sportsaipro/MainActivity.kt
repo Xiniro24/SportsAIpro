@@ -196,7 +196,7 @@ class MainActivity : Activity() {
                 text=caption; gravity=android.view.Gravity.CENTER; textSize=10f
                 typeface=android.graphics.Typeface.DEFAULT_BOLD; setTextColor(lime)
                 setPadding(dp(12),dp(13),dp(12),dp(13)); background=rounded(card,0,14f)
-                setOnClickListener { anchors[target]?.let { v -> scroll.post { scroll.smoothScrollTo(0,v.top) } } }
+                setOnClickListener { if(caption=="PARTIDOS") { anchors[target]?.let { v -> scroll.post { scroll.smoothScrollTo(0,v.top) } } } else { startActivity(Intent(this@MainActivity, FeatureScreenActivity::class.java).putExtra("screen",caption)) } }
             }
             val p=LinearLayout.LayoutParams(0,-2,1f); p.setMargins(dp(2),0,dp(2),0); nav.addView(chip,p)
         }
@@ -793,7 +793,7 @@ class MainActivity : Activity() {
         historicalAwayFouls = null
         historicalHomeYellowCards = null
         historicalAwayYellowCards = null
-        val key=apiKey.text.toString().trim()
+        val key=""
         status.text="Descargando últimos resultados y estadísticas de $home y $away..."
         network.execute {
             try {
