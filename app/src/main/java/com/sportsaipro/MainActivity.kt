@@ -154,6 +154,29 @@ fun SportsAIProApp() {
                     Box(contentAlignment=Alignment.Center) { Text("⚙",color=Lime,fontSize=22.sp) }
                 }
             }
+            Surface(
+                color=if(demoMode) Color(0xFF26351D) else Lime,
+                shape=RoundedCornerShape(14.dp),
+                modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=4.dp)
+                    .clickable {
+                        apiKey = ""; keyDraft = ""; prefs.edit().remove("api_key").apply()
+                        demoMode = true; matches = demoFixtures(); leagues = demoLeagues()
+                        selectedLeague = null; selectedMatch = null; error = ""; tab = "PARTIDOS"
+                    }
+            ) {
+                Row(Modifier.padding(horizontal=16.dp, vertical=13.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Text("▶", color=if(demoMode) Lime else Ink, fontSize=16.sp, fontWeight=FontWeight.Black)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if(demoMode) "MODO DEMO ACTIVO" else "PROBAR SIN API · ENTRAR EN DEMO",
+                            color=if(demoMode) Lime else Ink, fontSize=12.sp, fontWeight=FontWeight.Black)
+                        Text("Acceso inmediato con partidos y estadísticas simulados",
+                            color=if(demoMode) Color(0xFFC5D6B8) else Color(0xFF26351D), fontSize=10.sp)
+                    }
+                    Text(if(demoMode) "ACTIVO" else "ENTRAR", color=if(demoMode) Lime else Ink,
+                        fontSize=10.sp, fontWeight=FontWeight.Black)
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                 listOf("PARTIDOS","EN DIRECTO","ANÁLISIS").forEach { label ->
                     val active=tab==label
