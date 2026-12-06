@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clip
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -139,6 +139,29 @@ fun SportsAIProApp() {
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal=16.dp).clip(RoundedCornerShape(22.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF243E2B),Color(0xFF172B27),Color(0xFF18283A))))
+                    .border(1.dp,Color(0xFF46634A),RoundedCornerShape(22.dp)).padding(18.dp)
+            ) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("TU CENTRO DE FÚTBOL",color=White,fontSize=17.sp,fontWeight=FontWeight.Black,letterSpacing=0.4.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Partidos, marcadores y datos en un solo lugar",color=Color(0xFFB8C8BE),fontSize=11.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).background(Mint,CircleShape))
+                            Spacer(Modifier.width(6.dp))
+                            Text(matches.count { it.status.equals("LIVE",true) }.toString()+" EN DIRECTO",color=Mint,fontSize=10.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
+                        }
+                    }
+                    Box(Modifier.size(58.dp).clip(CircleShape).background(Color(0xFFB7FF2A).copy(alpha=0.12f)),contentAlignment=Alignment.Center) {
+                        Text("⚽",fontSize=30.sp)
+                    }
+                }
+            }
             Column(Modifier.weight(1f).padding(top=18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -194,9 +217,9 @@ fun SportsAIProApp() {
                 }
             }
             Row(Modifier.fillMaxWidth().background(Panel).padding(vertical=13.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
-                Text("⚽ PARTIDOS",color=Lime,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                Text("📊 ESTADÍSTICAS",color=Muted,fontSize=10.sp)
-                Text("✦ IA PREDICTIVA",color=Muted,fontSize=10.sp)
+                Text("⚽ PARTIDOS",color=if(tab=="PARTIDOS")Lime else Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,modifier=Modifier.clickable { tab="PARTIDOS" })
+                Text("● EN DIRECTO",color=if(tab=="EN DIRECTO")Lime else Muted,fontSize=10.sp,modifier=Modifier.clickable { tab="EN DIRECTO" })
+                Text("✦ ANÁLISIS",color=if(tab=="ANÁLISIS")Lime else Muted,fontSize=10.sp,modifier=Modifier.clickable { tab="ANÁLISIS" })
             }
         }
     }
