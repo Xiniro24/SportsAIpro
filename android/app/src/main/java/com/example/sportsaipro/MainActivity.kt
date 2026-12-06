@@ -24,6 +24,9 @@ class MainActivity : Activity() {
     private val network = Executors.newSingleThreadExecutor()
     private lateinit var apiKey: EditText
     private lateinit var matchDate: EditText
+    private lateinit var sportSpinner: Spinner
+    private lateinit var leagueSpinner: Spinner
+    private var loadedMatches: List<JSONObject> = emptyList()
     private lateinit var output: LinearLayout
     private lateinit var learningPanel: LinearLayout
     private lateinit var learning: LearningEngine
@@ -70,6 +73,14 @@ class MainActivity : Activity() {
 
         heading("CALENDARIO DE PARTIDOS")
         page.addView(label("Elige el día que quieres consultar. Después podrás cargar los encuentros de esa fecha.",13f,Color.LTGRAY))
+        page.addView(label("DEPORTE",14f,Color.WHITE))
+        sportSpinner=Spinner(this)
+        sportSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Fútbol","Baloncesto","Hockey"))
+        page.addView(sportSpinner)
+        page.addView(label("LIGA / COMPETICIÓN",14f,Color.WHITE))
+        leagueSpinner=Spinner(this)
+        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+        page.addView(leagueSpinner)
         matchDate=field("Fecha YYYY-MM-DD",today())
         page.addView(matchDate)
         button("ABRIR CALENDARIO Y ELEGIR FECHA") { chooseMatchDate() }
@@ -288,39 +299,94 @@ class MainActivity : Activity() {
     }
 
     private fun loadMatches(liveOnly:Boolean) {
-        val key=apiKey.text.toString().trim(); val date=matchDate.text.toString().trim()
-        if(!key.startsWith("sk_live_")) { status.text="Modo manual disponible. Para cargar partidos externos necesitas una clave SportAPI."; return }
+        val key=apiKey.text.toString().trim()
+        val date=matchDate.text.toString().trim()
+        if(!key.startsWith("sk_live_")) { status.text="Guarda primero tu clave SportAPI para cargar calendarios."; return }
         if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { status.text="Fecha no válida. Usa YYYY-MM-DD."; return }
         getPreferences(0).edit().putString("sportapi_key",key).apply()
-        status.text="Conectando con SportAPI..."
+        val sport = when(sportSpinner.selectedItemPosition) { 1 -> "basketball"; 2 -> "hockey"; else -> "football" }
+        val path = when(sport) {
+            "basketball" -> if(liveOnly) "/basketball/games/live" else "/basketball/games/date/$date"
+            "hockey" -> if(liveOnly) "/hockey/games/live" else "/hockey/games/date/$date"
+            else -> if(liveOnly) "/fixtures/date/$date" else "/fixtures/date/$date"
+        }
+        status.text="Consultando calendario de "+sportSpinner.selectedItem.toString()+"..."
         network.execute {
             try {
-                val json=request("/fixtures/date/"+date,key); val data=json.optJSONArray("data") ?: JSONArray()
+                val json=request(path,key)
+                val data=json.optJSONArray("data") ?: JSONArray()
                 val matches=ArrayList<JSONObject>()
-                for(i in 0 until data.length()) { val item=data.optJSONObject(i) ?: continue; if(!liveOnly || item.optString("status").equals("LIVE",true)) matches.add(item) }
+                for(i in 0 until data.length()) {
+                    val item=data.optJSONObject(i) ?: continue
+                    val live = item.optBoolean("live", false) ||
+                        item.optString("status").equals("LIVE",true) ||
+                        item.optString("status").matches(Regex("Q[1-4]|P[1-3]|OT|H[1-2]"))
+                    if(!liveOnly || live) matches.add(item)
+                }
                 runOnUiThread {
-                    status.text="Conexión correcta · "+matches.size+" partidos"
-                    output.removeAllViews()
-                    if(matches.isEmpty()) output.addView(TextView(this).apply { text=if(liveOnly) "No hay partidos marcados como LIVE." else "No hay partidos para esta fecha."; setTextColor(Color.WHITE) })
-                    matches.forEach { item ->
-                        val card=TextView(this).apply {
-                            text=item.optString("league_name","Competición")+"\n"+item.optString("home_team","Local")+" "+item.optString("home_score","-")+" - "+item.optString("away_score","-")+" "+item.optString("away_team","Visitante")+"\nEstado: "+item.optString("status","No disponible")
-                            textSize=16f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
-                        }
-                        val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,10); card.layoutParams=p
-                        card.isClickable = true
-                        card.setOnClickListener {
-                            homeName.setText(item.optString("home_team","Local"))
-                            awayName.setText(item.optString("away_team","Visitante"))
-                            // Expected-goal inputs remain editable: without team statistics the app must not pretend
-                            // that generic defaults are match-specific data.
-                            status.text = "Partido seleccionado. Ajusta las medias esperadas con datos del encuentro y consulta sus mercados."
-                            analyzeManual()
-                        }
-                        output.addView(card)
+                    loadedMatches=matches
+                    val leagues= listOf("Todas las ligas") + matches.map { matchLeague(it,sport) }.distinct().sorted()
+                    leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,leagues)
+                    renderMatches(sport)
+                    status.text="Calendario cargado · "+matches.size+" partidos · "+sportSpinner.selectedItem
+                }
+            } catch(e:Exception) {
+                runOnUiThread { status.text="Error SportAPI: "+(e.message ?: "conexión fallida") }
+            }
+        }
+    }
+
+    private fun matchLeague(item:JSONObject,sport:String):String {
+        return when(sport) {
+            "basketball","hockey" -> item.optJSONObject("league")?.optString("name","Competición") ?: "Competición"
+            else -> item.optString("league_name","Competición")
+        }
+    }
+
+    private fun renderMatches(sport:String) {
+        output.removeAllViews()
+        val selectedLeague=leagueSpinner.selectedItem?.toString() ?: "Todas las ligas"
+        val filtered=loadedMatches.filter { selectedLeague=="Todas las ligas" || matchLeague(it,sport)==selectedLeague }
+        if(filtered.isEmpty()) {
+            output.addView(TextView(this).apply { text="No hay partidos para esta fecha, deporte y competición."; setTextColor(Color.WHITE); setPadding(12,12,12,12) })
+            return
+        }
+        filtered.groupBy { matchLeague(it,sport) }.toSortedMap().forEach { (league,items) ->
+            output.addView(TextView(this).apply { text=league.uppercase(Locale.getDefault())+" · "+items.size+" partidos"; textSize=17f; setTextColor(green); setPadding(8,14,8,8) })
+            items.forEach { item ->
+                val home: String
+                val away: String
+                val homeScore: String
+                val awayScore: String
+                val state: String
+                if(sport=="football") {
+                    home=item.optString("home_team","Local"); away=item.optString("away_team","Visitante")
+                    homeScore=item.optString("home_score","-"); awayScore=item.optString("away_score","-")
+                    state=item.optString("status","No disponible")
+                } else {
+                    val h=item.optJSONObject("home") ?: JSONObject()
+                    val a=item.optJSONObject("away") ?: JSONObject()
+                    home=h.optString("name","Local"); away=a.optString("name","Visitante")
+                    homeScore=h.optString("score","-"); awayScore=a.optString("score","-")
+                    state=item.optString("status","No disponible")+(if(item.optBoolean("live")) " · EN DIRECTO" else "")
+                }
+                val card=TextView(this).apply {
+                    text="$home $homeScore - $awayScore $away\\nEstado: $state"
+                    textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
+                }
+                val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,8); card.layoutParams=p
+                card.isClickable=true
+                card.setOnClickListener {
+                    if(sport=="football") {
+                        homeName.setText(home); awayName.setText(away)
+                        status.text="Partido seleccionado. El análisis actual de mercados es específico de fútbol y requiere estadísticas verificadas."
+                        analyzeManual()
+                    } else {
+                        status.text="Partido seleccionado: $home vs $away. El calendario muestra el evento; el motor de mercados de esta versión todavía es de fútbol."
                     }
                 }
-            } catch(e:Exception) { runOnUiThread { status.text="Error SportAPI: "+(e.message ?: "conexión fallida") } }
+                output.addView(card)
+            }
         }
     }
 
