@@ -207,14 +207,14 @@ class MainActivity : Activity() {
 
         heading("CONECTOR SPORTSAPI PRO (V2)")
         page.addView(label("Sin clave, la aplicación sigue funcionando en modo manual. SportsAPI Pro V2 proporciona calendario, partidos en directo, forma, estadísticas, alineaciones e incidencias. La cobertura depende de cada competición.",13f,Color.LTGRAY))
-        apiKey=field("Clave SportsAPI Pro (sk_live_...)")
+        apiKey=field("Pega tu clave API SportsAPI Pro")
         apiKey.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         apiKey.setText(getPreferences(0).getString("sportapi_key","") ?: "")
         page.addView(apiKey)
         button("GUARDAR CLAVE API") {
             val key=apiKey.text.toString().trim()
             if(key.isEmpty()) { getPreferences(0).edit().remove("sportapi_key").apply(); status.text="Modo manual activado. No se necesita API." }
-            else if(!key.startsWith("sk_live_")) status.text="Formato de clave no reconocido. Revisa tu clave SportsAPI Pro."
+
             else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
         }
         page.addView(label("Los partidos en directo requieren API y conexión. El modo manual no inventa marcadores ni estadísticas oficiales. Las probabilidades no garantizan resultados.",12f,Color.YELLOW))
@@ -439,7 +439,7 @@ class MainActivity : Activity() {
     private fun loadMatches(liveOnly:Boolean) {
         val key=apiKey.text.toString().trim()
         val date=matchDate.text.toString().trim()
-        if(!key.startsWith("sk_live_")) {
+        if(key.isBlank()) {
             status.text="Falta la clave SportsAPI Pro. Introduce la clave y pulsa GUARDAR CLAVE API."
             Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
             return
