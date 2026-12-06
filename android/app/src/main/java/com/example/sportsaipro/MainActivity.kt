@@ -665,6 +665,168 @@ class MainActivity : Activity() {
             avg("totalShotsOnGoal"),avg("shotsOnGoal"),avg("yellowCards"),avg("corners"),avg("fouls"))
     }
 
+    private data class TeamForm(
+        val matches:Int,val goalsFor:Double,val goalsAgainst:Double,
+        val wins:Int,val draws:Int,val losses:Int,
+        val recentForm:String,val pointsPerMatch:Double,
+        val homeMatches:Int,val homeGoalsFor:Double,val homeGoalsAgainst:Double,
+        val awayMatches:Int,val awayGoalsFor:Double,val awayGoalsAgainst:Double
+    )
+
+    private fun teamForm(rows:JSONArray,teamId:Int):TeamForm {
+        var count=0; var gf=0.0; var ga=0.0; var wins=0; var draws=0; var losses=0
+        val recent=StringBuilder(); var points=0
+        var homeCount=0; var homeGf=0.0; var homeGa=0.0
+        var awayCount=0; var awayGf=0.0; var awayGa=0.0
+        for(i in 0 until rows.length()) {
+            val row=rows.optJSONObject(i) ?: continue
+            val statusType=row.optJSONObject("status")?.optString("type","") ?: row.optString("status","")
+            val statusCode=row.optJSONObject("status")?.optInt("code",0) ?: 0
+            if(statusType!="finished" && statusCode<100 && !statusType.equals("FT",true)) continue
+            val hs=row.optJSONObject("homeScore")?.optInt("current",-1) ?: row.optInt("homeScore",-1)
+            val ascore=row.optJSONObject("awayScore")?.optInt("current",-1) ?: row.optInt("awayScore",-1)
+            if(hs<0 || ascore<0) continue
+            val isHome=row.optJSONObject("homeTeam")?.optInt("id",-1)==teamId
+            val isAway=row.optJSONObject("awayTeam")?.optInt("id",-1)==teamId
+            if(!isHome && !isAway) continue
+            val scored=if(isHome) hs else ascore
+            val conceded=if(isHome) ascore else hs
+            count++; gf+=scored; ga+=conceded
+            when {
+                scored>conceded -> { wins++; points+=3; recent.append("V") }
+                scored==conceded -> { draws++; points++; recent.append("E") }
+                else -> { losses++; recent.append("D") }
+            }
+            if(isHome) { homeCount++; homeGf+=scored; homeGa+=conceded }
+            if(isAway) { awayCount++; awayGf+=scored; awayGa+=conceded }
+            if(count>=10) break
+        }
+        return TeamForm(count,if(count>0) gf/count else 0.0,if(count>0) ga/count else 0.0,wins,draws,losses,
+            recent.toString(),if(count>0) points.toDouble()/count else 0.0,
+            homeCount,if(homeCount>0) homeGf/homeCount else 0.0,if(homeCount>0) homeGa/homeCount else 0.0,
+            awayCount,if(awayCount>0) awayGf/awayCount else 0.0,if(awayCount>0) awayGa/awayCount else 0.0)
+    }
+
+    private fun loadFootballTeamForm(home:String,away:String,homeId:Int,awayId:Int,fixtureId:Long) {
+        historicalExpectedShots=null
+        historicalExpectedShotsOnTarget=null
+        historicalExpectedYellowCards=null
+        historicalHomeShots=null
+        historicalAwayShots=null
+        historicalHomeShotsOnTarget=null
+        historicalAwayShotsOnTarget=null
+        historicalHomeCorners=null
+        historicalAwayCorners=null
+        historicalHomeFouls=null
+        historicalAwayFouls=null
+        historicalHomeYellowCards=null
+        historicalAwayYellowCards=null
+        val key=apiKey.text.toString().trim()
+        status.text="Descargando forma y estadísticas de SportsAPI Pro..."
+        network.execute {
+            try {
+                val homeJson=cachedHistoricalRequest("/api/teams/$homeId/events/last/0",key)
+                val awayJson=cachedHistoricalRequest("/api/teams/$awayId/events/last/0",key)
+                val homeRows=homeJson.optJSONObject("data")?.optJSONArray("events") ?: JSONArray()
+                val awayRows=awayJson.optJSONObject("data")?.optJSONArray("events") ?: JSONArray()
+                val homeForm=teamForm(homeRows,homeId)
+                val awayForm=teamForm(awayRows,awayId)
+                val homeStats=historicalTeamStats(homeRows,homeId,key)
+                val awayStats=historicalTeamStats(awayRows,awayId,key)
+                var h2h:JSONObject?=null
+                var stats:JSONObject?=null
+                var lineups:JSONObject?=null
+                var incidents:JSONArray?=null
+                if(fixtureId>0) {
+                    try { h2h=cachedHistoricalRequest("/api/match/$fixtureId/h2h",key).optJSONObject("data") } catch(_:Exception) { }
+                    try { stats=request("/api/match/$fixtureId/statistics",key).optJSONObject("data") } catch(_:Exception) { }
+                    try { lineups=request("/api/match/$fixtureId/lineups",key).optJSONObject("data") } catch(_:Exception) { }
+                    try { incidents=request("/api/match/$fixtureId/incidents",key).optJSONObject("data")?.optJSONArray("incidents") } catch(_:Exception) { }
+                }
+                runOnUiThread {
+                    if(homeForm.matches>0 && awayForm.matches>0) {
+                        val ha=if(homeForm.homeMatches>=2) homeForm.homeGoalsFor else homeForm.goalsFor
+                        val hd=if(homeForm.homeMatches>=2) homeForm.homeGoalsAgainst else homeForm.goalsAgainst
+                        val aa=if(awayForm.awayMatches>=2) awayForm.awayGoalsFor else awayForm.goalsFor
+                        val ad=if(awayForm.awayMatches>=2) awayForm.awayGoalsAgainst else awayForm.goalsAgainst
+                        homeGoals.setText(String.format(Locale.US,"%.2f",((ha+ad)/2.0).coerceIn(0.1,5.0)))
+                        awayGoals.setText(String.format(Locale.US,"%.2f",((aa+hd)/2.0).coerceIn(0.1,5.0)))
+                    }
+                    historicalHomeShots=homeStats.shots
+                    historicalAwayShots=awayStats.shots
+                    historicalHomeShotsOnTarget=homeStats.shotsOnTarget
+                    historicalAwayShotsOnTarget=awayStats.shotsOnTarget
+                    historicalExpectedShots=if(homeStats.shots!=null && awayStats.shots!=null) homeStats.shots+awayStats.shots else null
+                    historicalExpectedShotsOnTarget=if(homeStats.shotsOnTarget!=null && awayStats.shotsOnTarget!=null) homeStats.shotsOnTarget+awayStats.shotsOnTarget else null
+                    historicalExpectedYellowCards=if(homeStats.yellowCards!=null && awayStats.yellowCards!=null) homeStats.yellowCards+awayStats.yellowCards else null
+                    historicalHomeCorners=homeStats.corners
+                    historicalAwayCorners=awayStats.corners
+                    historicalHomeFouls=homeStats.fouls
+                    historicalAwayFouls=awayStats.fouls
+                    historicalHomeYellowCards=homeStats.yellowCards
+                    historicalAwayYellowCards=awayStats.yellowCards
+                    val out=StringBuilder()
+                    out.append("FORMA RECIENTE · SPORTSAPI PRO\\n")
+                    out.append("$home: ${homeForm.matches} partidos · ${homeForm.recentForm} · ${"%.2f".format(homeForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(homeForm.goalsFor)} GF/partido · ${"%.2f".format(homeForm.goalsAgainst)} GC/partido · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
+                    out.append("$away: ${awayForm.matches} partidos · ${awayForm.recentForm} · ${"%.2f".format(awayForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(awayForm.goalsFor)} GF/partido · ${"%.2f".format(awayForm.goalsAgainst)} GC/partido · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
+                    out.append(homeStats.summary).append(awayStats.summary)
+                    val duel=h2h?.optJSONObject("teamDuel")
+                    if(duel!=null) out.append("CARA A CARA: ${duel.optInt("homeWins",0)} victorias local · ${duel.optInt("draws",0)} empates · ${duel.optInt("awayWins",0)} victorias visitante\\n")
+                    if(stats!=null) {
+                        out.append("\\nESTADÍSTICAS OFICIALES\\n")
+                        val periods=stats?.optJSONArray("statistics") ?: JSONArray()
+                        var all:JSONObject?=null
+                        for(i in 0 until periods.length()) { val p=periods.optJSONObject(i) ?: continue; if(p.optString("period")=="ALL") { all=p; break } }
+                        val groups=all?.optJSONArray("groups") ?: JSONArray()
+                        for(i in 0 until groups.length()) {
+                            val group=groups.optJSONObject(i) ?: continue
+                            out.append("\\n").append(group.optString("groupName","Estadísticas")).append("\\n")
+                            val items=group.optJSONArray("statisticsItems") ?: JSONArray()
+                            for(j in 0 until items.length()) {
+                                val item=items.optJSONObject(j) ?: continue
+                                val name=item.optString("name","")
+                                if(name.isNotBlank()) out.append(name).append(": ").append(item.optString("home","-")).append(" - ").append(item.optString("away","-")).append("\\n")
+                            }
+                        }
+                        if(groups.length()==0) out.append("Sin estadísticas detalladas para esta competición.\\n")
+                    } else out.append("\\nEstadísticas del partido no disponibles.\\n")
+                    if(lineups!=null) {
+                        out.append("\\nALINEACIONES\\n")
+                        for(side in listOf("home","away")) {
+                            val team=lineups?.optJSONObject(side) ?: continue
+                            val players=team.optJSONArray("players") ?: JSONArray()
+                            val names=ArrayList<String>()
+                            for(i in 0 until players.length()) {
+                                val entry=players.optJSONObject(i) ?: continue
+                                val player=entry.optJSONObject("player") ?: entry
+                                val name=player.optString("name","")
+                                if(name.isBlank()) continue
+                                val shirt=entry.optString("shirtNumber",player.optString("jerseyNumber",""))
+                                names.add((if(shirt.isNotBlank()) "$shirt. " else "")+name)
+                            }
+                            out.append((if(side=="home") home else away)+" · "+team.optString("formation","formación no disponible")+": "+if(names.isEmpty()) "No disponible" else names.joinToString(", ")+"\\n")
+                        }
+                    } else out.append("\\nAlineaciones todavía no publicadas.\\n")
+                    if(incidents!=null && incidents!!.length()>0) {
+                        out.append("\\nEVENTOS\\n")
+                        for(i in 0 until incidents!!.length()) {
+                            val item=incidents!!.optJSONObject(i) ?: continue
+                            val minute=item.optString("time","")
+                            val type=item.optString("incidentType",item.optString("text","evento"))
+                            out.append((if(minute.isNotBlank()) "$minute' · " else "")+type+"\\n")
+                        }
+                    } else out.append("\\nEventos todavía no disponibles.\\n")
+                    out.append("\\nLas proyecciones son cálculos propios basados en la forma reciente; no son predicciones oficiales. No se inventan estadísticas ausentes.")
+                    output.removeAllViews()
+                    output.addView(TextView(this).apply { text=out.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
+                    status.text="Datos SportsAPI Pro cargados. Pulsa ANALIZAR PARTIDO para calcular los mercados."
+                }
+            } catch(e:Exception) {
+                runOnUiThread { status.text="No se pudo descargar la forma de los equipos: ${e.message ?: "error de conexión"}." }
+            }
+        }
+    }
+
     private fun request(path:String,key:String,sport:String="football"):JSONObject {
         var connection:HttpURLConnection?=null
         try {
