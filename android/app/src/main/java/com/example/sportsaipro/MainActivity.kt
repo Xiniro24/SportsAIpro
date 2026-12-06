@@ -171,7 +171,7 @@ class MainActivity : Activity() {
         brandRow.addView(label("AI",25f,lime,true))
         brandRow.addView(label("PRO",25f,mint,true))
         brandRow.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
-        brandRow.addView(label("6.0.0",15f,mint,true))
+        brandRow.addView(label("6.1.0",15f,mint,true))
         header.addView(brandRow)
         header.addView(label("CENTRO DE INTELIGENCIA FUTBOLÍSTICA",10f,muted,true).apply {
             letterSpacing=.14f; setPadding(0,dp(5),0,0)
@@ -247,8 +247,7 @@ class MainActivity : Activity() {
         actionButton("ACTIVAR ACTUALIZACIÓN EN DIRECTO",{ startLiveAutoRefresh() },true)
         actionButton("DETENER ACTUALIZACIÓN",{ stopLiveAutoRefresh() },true)
 
-        section("RESULTADOS Y ANÁLISIS")
-        status=label("Conecta SportsAPI para cargar el calendario. También puedes utilizar el análisis manual.",12f,Color.YELLOW)
+        section("RESULTADOS Y ANÁLISIS")        status=label("Consulta el calendario gratuito basado en datos públicos. Selecciona una fecha y busca partidos reales.",12f,Color.YELLOW)
         status.setPadding(dp(13),dp(12),dp(13),dp(12)); status.background=rounded(surface,Color.rgb(48,68,91),14f)
         page.addView(status)
         output=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -291,41 +290,7 @@ class MainActivity : Activity() {
         listOf(liveMinute,liveHomeScore,liveAwayScore,liveCorners,liveCards).forEach { page.addView(it) }
         actionButton("REGISTRAR ESTADO DEL PARTIDO",{ registerLiveManual() },true)
 
-        section("CONECTOR SPORTSAPI")
-        page.addView(label("Guarda tu clave de API en el almacenamiento privado de la aplicación.",12f,muted))
-        apiKey=field("Clave SportsAPI (sk_live_...)")
-        apiKey.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        apiKey.setText(getPreferences(0).getString("sportapi_key","") ?: "")
-        page.addView(apiKey)
-        actionButton("GUARDAR CLAVE API",{
-            val key=apiKey.text.toString().trim()
-            if(key.isEmpty()) { getPreferences(0).edit().remove("sportapi_key").apply(); status.text="Modo manual activado. No se necesita API." }
-            else if(!key.startsWith("sk_live_")) status.text="Formato de clave no reconocido. Revisa tu clave SportsAPI."
-            else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
-        })
-        page.addView(label("Las probabilidades son estimaciones, no garantías. Los datos oficiales dependen de la respuesta y cobertura de SportsAPI.",11f,Color.YELLOW).apply { setPadding(0,dp(12),0,0) })
-        setContentView(scroll)
-    }
-
-    private fun loadDemoMatches() {
-        // Datos ficticios y claramente etiquetados: el modo DEMO no consulta la API.
-        sportSpinner.setSelection(0)
-        loadedMatches = listOf(
-            JSONObject().put("id",0).put("league_id",140).put("league_name","LaLiga · DEMO").put("home_team","Real Madrid").put("away_team","Sevilla").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T20:00:00+01:00"),
-            JSONObject().put("id",0).put("league_id",140).put("league_name","LaLiga · DEMO").put("home_team","Barcelona").put("away_team","Villarreal").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T18:00:00+01:00"),
-            JSONObject().put("id",0).put("league_id",39).put("league_name","Premier League · DEMO").put("home_team","Arsenal").put("away_team","Brighton").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T16:00:00+01:00"),
-            JSONObject().put("id",0).put("league_id",2).put("league_name","Champions League · DEMO").put("home_team","Bayern").put("away_team","Inter").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T21:00:00+01:00")
-        )
-        availableLeagueIds = listOf(null,140,39,2)
-        leagueSpinner.adapter = ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,
-            listOf("Todas las competiciones","LaLiga · DEMO","Premier League · DEMO","Champions League · DEMO"))
-        leagueSpinner.setSelection(0)
-        homeGoals.setText("1.6")
-        awayGoals.setText("1.1")
-        corners.setText("9.0")
-        cards.setText("4.0")
-        status.text = "MODO DEMO ACTIVO · Datos ficticios para probar filtros, tarjetas y análisis. No son partidos reales ni pronósticos actuales."
-        renderMatches("football")
+        section("FUENTES DE DATOS")\n        page.addView(label("Calendario y resultados: CSV públicos de Open-Matchday. Sin registro, clave API ni suscripción. La cobertura de estadísticas varía por competición.",11f,Color.YELLOW))\n        setContentView(scroll)
     }
 
     private fun chooseMatchDate() {
@@ -497,8 +462,7 @@ class MainActivity : Activity() {
 
     private fun analyzeBasketball() {
         try {
-            val home = homeName.text.toString().trim().ifEmpty { "Local" }
-            val away = awayName.text.toString().trim().ifEmpty { "Visitante" }
+            val home = homeName.text.toString().trim().ifEmpty { "Local" }            val away = awayName.text.toString().trim().ifEmpty { "Visitante" }
             val markets = BasketballEngine.calculate(BasketballInput(
                 homeExpectedPoints = parse(basketballHomePoints, 40.0, 180.0),
                 awayExpectedPoints = parse(basketballAwayPoints, 40.0, 180.0),
@@ -545,81 +509,33 @@ class MainActivity : Activity() {
     }
 
     private fun loadMatches(liveOnly:Boolean) {
-        val key=apiKey.text.toString().trim()
         val date=matchDate.text.toString().trim()
-        if(!key.startsWith("sk_live_")) {
-            status.text="Falta la clave SportsAPI. Introduce una clave válida y pulsa GUARDAR CLAVE API."
-            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
-            return
-        }
         if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
             status.text="Fecha no válida. Usa YYYY-MM-DD."
-            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
             return
         }
-        getPreferences(0).edit().putString("sportapi_key",key).apply()
-        val sport=if(sportSpinner.selectedItemPosition==1) "basketball" else "football"
-        val loadingMessage=if(liveOnly) "Consultando partidos en directo..." else "Cargando partidos del $date..."
-        status.text=loadingMessage
-        Toast.makeText(this,loadingMessage,Toast.LENGTH_SHORT).show()
+        if(sportSpinner.selectedItemPosition==1) {
+            status.text="El módulo gratuito actual consulta fútbol. Baloncesto no está conectado a una fuente pública verificada."
+            return
+        }
+        status.text="Consultando CSV públicos de Open-Matchday…"
         network.execute {
             try {
-                val matches=ArrayList<JSONObject>()
-                val leagueNames=ArrayList<Pair<Int,String>>()
-                if(sport=="football") {
-                    val leagueJson=request("/leagues",key)
-                    val leagueData=leagueJson.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until leagueData.length()) {
-                        val country=leagueData.optJSONObject(i) ?: continue
-                        val countryName=country.optString("country","").ifBlank { "Otras competiciones" }
-                        val nested=country.optJSONArray("leagues") ?: JSONArray()
-                        for(j in 0 until nested.length()) {
-                            val league=nested.optJSONObject(j) ?: continue
-                            val id=league.optInt("id",0)
-                            val name=league.optString("name","").trim()
-                            if(id>0 && name.isNotBlank()) leagueNames.add(id to (countryName+" · "+name))
-                        }
-                    }
-                }
-                if(liveOnly) {
-                    val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"
-                    val json=request(livePath,key)
-                    val data=json.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until data.length()) {
-                        val item=data.optJSONObject(i) ?: continue
-                        val state=if(item.optJSONObject("status")!=null) item.optJSONObject("status")!!.optString("short") else item.optString("status","")
-                        if(sport=="basketball" || state.equals("LIVE",true) || state.equals("1H",true) || state.equals("2H",true) || state.equals("HT",true) || state.equals("ET",true)) matches.add(item)
-                    }
-                } else {
-                    val endpoint=if(sport=="basketball") "/basketball/games/date/$date?tz=Europe%2FMadrid" else "/fixtures/date/$date"
-                    val json=request(endpoint,key)
-                    val data=json.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until data.length()) data.optJSONObject(i)?.let { matches.add(it) }
-                }
+                val (matches,available)=OpenMatchdayRepository.load(date)
                 runOnUiThread {
                     loadedMatches=matches
-                    if(sport=="football") {
-                        val fixtureLeagues=matches.mapNotNull { item ->
-                            val id=matchLeagueId(item)
-                            val name=matchLeague(item)
-                            if(id>0 && name.isNotBlank()) id to name else null
-                        }
-                        val all=(leagueNames+fixtureLeagues).distinctBy { it.first }.sortedBy { it.second }
-                        availableLeagueIds=listOf(null)+all.map { it.first }
-                        val labels=listOf("Todas las competiciones")+all.map { it.second }
-                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
-                    } else {
-                        availableLeagueIds=listOf(null)
-                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
-                    }
-                    renderMatches(sport)
-                    val message=(if(liveOnly) "Consulta en directo completada" else "Calendario cargado")+" · "+matches.size+" partidos."
-                    status.text=if(matches.isEmpty()) message+" La API respondió, pero no hay partidos para esa fecha." else message
-                    Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
+                    val ids=matches.mapNotNull { it.optInt("league_id",0).takeIf { id -> id>0 } }.distinct()
+                    availableLeagueIds=listOf(null)+ids
+                    val labels=listOf("Todas las competiciones")+ids.mapNotNull { id -> OpenMatchdayRepository.leagues.firstOrNull { it.id==id }?.name }
+                    leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
+                    leagueSpinner.setSelection(0)
+                    renderMatches("football")
+                    status.text=if(matches.isEmpty())
+                        "No hay partidos publicados para $date en las competiciones disponibles. No se han creado partidos de prueba."
+                    else "${matches.size} partidos encontrados para $date · Fuente: Open-Matchday · Competiciones con datos: ${available.size}."
                 }
             } catch(e:Exception) {
-                val message="No se pudieron cargar los partidos: "+(e.message ?: "error desconocido")
-                runOnUiThread { status.text=message; Toast.makeText(this,message,Toast.LENGTH_LONG).show() }
+                runOnUiThread { status.text="No se pudieron consultar los CSV públicos: ${e.message ?: "error de conexión"}." }
             }
         }
     }
@@ -747,8 +663,7 @@ class MainActivity : Activity() {
                         val d=(48*resources.displayMetrics.density).toInt()
                         layoutParams=LinearLayout.LayoutParams(d,d)
                     }
-                    block.addView(crest)
-                    block.addView(text(name,12f,Color.WHITE,true).apply {
+                    block.addView(crest)                    block.addView(text(name,12f,Color.WHITE,true).apply {
                         gravity=align; maxLines=2; setPadding(0,7,0,0)
                     })
                     return block
@@ -779,7 +694,7 @@ class MainActivity : Activity() {
                         val awayId=item.optInt("away_id",0)
                         val fixtureId=item.optLong("id",0L)
                         if(homeId>0 && awayId>0) loadFootballTeamForm(home,away,homeId,awayId,fixtureId)
-                        else { homeGoals.setText("1.6"); awayGoals.setText("1.1"); corners.setText("9.0"); cards.setText("4.0"); status.text="PARTIDO DE DEMOSTRACIÓN · Se abrirá un análisis ilustrativo, sin conexión API."; analyzeManual() }
+                        else { status.text="Partido real de Open-Matchday seleccionado. La ficha histórica detallada se habilitará solo cuando haya muestra verificable; no se usarán valores manuales ni ficticios."; }
                     } else {
                         homeName.setText(home); awayName.setText(away)
                         status.text="Partido seleccionado: $home - $away. Ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
@@ -997,8 +912,7 @@ class MainActivity : Activity() {
                             val minute=event.optString("minute","").takeIf { it.isNotBlank() && it!="null" }
                             val extra=event.optString("extra_info","").takeIf { it.isNotBlank() && it!="null" }
                             val parts=listOfNotNull(minute?.let { "$it'" },type,player.takeIf { it.isNotBlank() },team.takeIf { it.isNotBlank() },extra)
-                            detail.append(parts.joinToString(" · ")+"\n")
-                        }
+                            detail.append(parts.joinToString(" · ")+"\n")                        }
                     } else detail.append("\nEventos: no disponibles o todavía no registrados por la API.\n")
                     detail.append("Goles esperados: proyección propia que prioriza medias recientes como local/visitante; NO son xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
                     output.removeAllViews()
