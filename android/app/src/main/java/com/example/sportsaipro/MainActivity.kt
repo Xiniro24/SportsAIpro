@@ -611,10 +611,16 @@ class MainActivity : Activity() {
                 } catch(_:Exception) { }
                 val h2hForm=teamForm(h2hRows,homeId)
                 var matchStats:JSONObject?=null
+                var lineups:JSONObject?=null
                 if(fixtureId>0) {
                     try {
                         val statsJson=request("/fixtures/$fixtureId/stats",key)
                         if(statsJson.optBoolean("available",false)) matchStats=statsJson.optJSONObject("data")
+                    } catch(_:Exception) { }
+                    // Fetch fresh: pre-match lineups can change close to kickoff.
+                    try {
+                        val lineupJson=request("/fixtures/$fixtureId/lineups",key)
+                        if(lineupJson.optBoolean("available",false)) lineups=lineupJson.optJSONObject("data")
                     } catch(_:Exception) { }
                 }
                 runOnUiThread {
@@ -668,6 +674,26 @@ class MainActivity : Activity() {
                         statLine("Tarjetas amarillas","yellow_cards")
                         detail.append("Los valores se muestran por equipo: local - visitante.\\n")
                     } else detail.append("Estadísticas detalladas de este partido no disponibles en la API.\\n")
+                    if(lineups!=null) {
+                        detail.append("\nALINEACIONES OFICIALES (API)\n")
+                        fun appendLineup(side:String,title:String) {
+                            val team=lineups?.optJSONObject(side) ?: return
+                            fun names(arrayName:String):String {
+                                val arr=team.optJSONArray(arrayName) ?: JSONArray()
+                                val list=(0 until arr.length()).mapNotNull { idx ->
+                                    val player=arr.optJSONObject(idx) ?: return@mapNotNull null
+                                    val name=player.optString("name","").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                                    val position=player.optString("position","")
+                                    val shirt=player.optInt("shirt",0)
+                                    (if(shirt>0) "$shirt. " else "")+name+(if(position.isNotBlank()) " ($position)" else "")
+                                }
+                                return if(list.isEmpty()) "No disponibles" else list.joinToString(", ")
+                            }
+                            detail.append("$title\nTitulares: "+names("starters")+"\nSuplentes: "+names("subs")+"\n")
+                        }
+                        appendLineup("home",home)
+                        appendLineup("away",away)
+                    } else detail.append("\nAlineaciones: todavía no publicadas o no disponibles para este encuentro.\n")
                     detail.append("Goles esperados: proyección propia que prioriza medias recientes como local/visitante; NO son xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
                     output.removeAllViews()
                     output.addView(TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
