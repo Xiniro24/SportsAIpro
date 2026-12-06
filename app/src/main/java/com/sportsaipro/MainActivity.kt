@@ -59,10 +59,11 @@ fun SportsAIProApp() {
     val prefs = remember { context.getSharedPreferences("sportsaipro_private", android.content.Context.MODE_PRIVATE) }
     var apiKey by remember { mutableStateOf(prefs.getString("api_key","") ?: "") }
     var keyDraft by remember { mutableStateOf(apiKey) }
-    var showKey by remember { mutableStateOf(apiKey.isBlank()) }
+    var showKey by remember { mutableStateOf(false) }
+    var demoMode by remember { mutableStateOf(apiKey.isBlank()) }
     var date by remember { mutableStateOf(LocalDate.now()) }
-    var matches by remember { mutableStateOf(listOf<MatchItem>()) }
-    var leagues by remember { mutableStateOf(listOf<LeagueItem>()) }
+    var matches by remember { mutableStateOf(if(apiKey.isBlank()) demoFixtures() else listOf()) }
+    var leagues by remember { mutableStateOf(if(apiKey.isBlank()) demoLeagues() else listOf()) }
     var selectedLeague by remember { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -78,7 +79,8 @@ fun SportsAIProApp() {
     val scope = rememberCoroutineScope()
 
     fun loadFixtures(targetDate:LocalDate = date) {
-        if (apiKey.isBlank()) { showKey = true; return }
+        if (apiKey.isBlank()) { demoMode=true; matches=demoFixtures(); leagues=demoLeagues(); selectedLeague=null; error=""; return }
+        demoMode=false
         scope.launch {
             loading = true; error = ""
             try {
@@ -101,7 +103,8 @@ fun SportsAIProApp() {
     }
 
     fun loadLeagues() {
-        if(apiKey.isBlank()) { showKey = true; return }
+        if(apiKey.isBlank()) { demoMode=true; leagues=demoLeagues(); return }
+        demoMode=false
         scope.launch {
             try {
                 val json = withContext(Dispatchers.IO) { apiGet("/leagues",apiKey) }
@@ -121,7 +124,10 @@ fun SportsAIProApp() {
         }
     }
 
-    LaunchedEffect(apiKey) { if(apiKey.isNotBlank()) { loadLeagues(); loadFixtures() } }
+    LaunchedEffect(apiKey) {
+        if(apiKey.isNotBlank()) { demoMode=false; loadLeagues(); loadFixtures() }
+        else { demoMode=true; leagues=demoLeagues(); matches=demoFixtures(); error="" }
+    }
     LaunchedEffect(tab,apiKey,date) {
         if(tab=="EN DIRECTO" && apiKey.isNotBlank()) {
             while(true) {
