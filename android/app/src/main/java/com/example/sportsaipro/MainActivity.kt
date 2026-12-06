@@ -440,7 +440,7 @@ class MainActivity : Activity() {
         val key=apiKey.text.toString().trim()
         val date=matchDate.text.toString().trim()
         if(!key.startsWith("sk_live_")) {
-            status.text="Falta la clave SportsAPI. Introduce una clave válida y pulsa GUARDAR CLAVE API."
+            status.text="Falta la clave SportsAPI Pro. Introduce la clave y pulsa GUARDAR CLAVE API."
             Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
             return
         }
@@ -451,52 +451,40 @@ class MainActivity : Activity() {
         }
         getPreferences(0).edit().putString("sportapi_key",key).apply()
         val sport=if(sportSpinner.selectedItemPosition==1) "basketball" else "football"
-        val loadingMessage=if(liveOnly) "Consultando partidos en directo..." else "Cargando partidos del $date..."
+        val loadingMessage=if(liveOnly) "Consultando partidos en directo..." else "Cargando calendario SportsAPI Pro del $date..."
         status.text=loadingMessage
         Toast.makeText(this,loadingMessage,Toast.LENGTH_SHORT).show()
         network.execute {
             try {
                 val matches=ArrayList<JSONObject>()
-                val leagueNames=ArrayList<Pair<Int,String>>()
-                if(sport=="football") {
-                    val leagueJson=request("/leagues",key)
-                    val leagueData=leagueJson.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until leagueData.length()) {
-                        val country=leagueData.optJSONObject(i) ?: continue
-                        val countryName=country.optString("country","").ifBlank { "Otras competiciones" }
-                        val nested=country.optJSONArray("leagues") ?: JSONArray()
-                        for(j in 0 until nested.length()) {
-                            val league=nested.optJSONObject(j) ?: continue
-                            val id=league.optInt("id",0)
-                            val name=league.optString("name","").trim()
-                            if(id>0 && name.isNotBlank()) leagueNames.add(id to (countryName+" · "+name))
-                        }
-                    }
-                }
+                var pagesLoaded=1
+                var totalPages=1
                 if(liveOnly) {
-                    val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"
-                    val json=request(livePath,key)
-                    val data=json.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until data.length()) {
-                        val item=data.optJSONObject(i) ?: continue
-                        val state=if(item.optJSONObject("status")!=null) item.optJSONObject("status")!!.optString("short") else item.optString("status","")
-                        if(sport=="basketball" || state.equals("LIVE",true) || state.equals("1H",true) || state.equals("2H",true) || state.equals("HT",true) || state.equals("ET",true)) matches.add(item)
-                    }
+                    val json=request("/api/live/all",key,sport)
+                    val data=json.optJSONObject("data")
+                    val events=json.optJSONArray("events") ?: data?.optJSONArray("events") ?: JSONArray()
+                    for(i in 0 until events.length()) events.optJSONObject(i)?.let { matches.add(it) }
                 } else {
-                    val endpoint=if(sport=="basketball") "/basketball/games/date/$date?tz=Europe%2FMadrid" else "/fixtures/date/$date"
-                    val json=request(endpoint,key)
-                    val data=json.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until data.length()) data.optJSONObject(i)?.let { matches.add(it) }
+                    // Cada página contiene hasta 50 competiciones. Se limita a cinco páginas
+                    // para respetar la cuota gratuita y evitar llamadas masivas accidentales.
+                    var page=1
+                    do {
+                        val json=request("/api/schedule/$date?page=$page",key,sport)
+                        val data=json.optJSONObject("data")
+                        val events=json.optJSONArray("events") ?: data?.optJSONArray("events") ?: JSONArray()
+                        for(i in 0 until events.length()) events.optJSONObject(i)?.let { matches.add(it) }
+                        totalPages=maxOf(1,json.optInt("totalPages",json.optJSONObject("meta")?.optInt("totalPages",1) ?: 1))
+                        pagesLoaded=page
+                        page++
+                    } while(page<=totalPages && page<=5)
                 }
                 runOnUiThread {
                     loadedMatches=matches
                     if(sport=="football") {
-                        val fixtureLeagues=matches.mapNotNull { item ->
-                            val id=item.optInt("league_id",0)
-                            val name=matchLeague(item)
-                            if(id>0 && name.isNotBlank()) id to name else null
-                        }
-                        val all=(leagueNames+fixtureLeagues).distinctBy { it.first }.sortedBy { it.second }
+                        val all=matches.mapNotNull { item ->
+                            val id=matchLeagueId(item)
+                            if(id>0) id to matchLeague(item) else null
+                        }.distinctBy { it.first }.sortedBy { it.second }
                         availableLeagueIds=listOf(null)+all.map { it.first }
                         val labels=listOf("Todas las competiciones")+all.map { it.second }
                         leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
@@ -505,7 +493,8 @@ class MainActivity : Activity() {
                         leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
                     }
                     renderMatches(sport)
-                    val message=(if(liveOnly) "Consulta en directo completada" else "Calendario cargado")+" · "+matches.size+" partidos."
+                    val pageNote=if(!liveOnly && totalPages>pagesLoaded) " · páginas $pagesLoaded/$totalPages (límite de seguridad)" else ""
+                    val message=(if(liveOnly) "Consulta en directo completada" else "Calendario cargado")+" · "+matches.size+" partidos"+pageNote+"."
                     status.text=if(matches.isEmpty()) message+" La API respondió, pero no hay partidos para esa fecha." else message
                     Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
                 }
@@ -515,38 +504,67 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    private fun matchLeagueId(item:JSONObject):Int {
+        val tournament=item.optJSONObject("tournament")
+        val unique=tournament?.optJSONObject("uniqueTournament")
+        return tournament?.optInt("id",0)?.takeIf { it>0 } ?: unique?.optInt("id",0) ?: 0
+    }
+
     private fun matchLeague(item:JSONObject):String {
-        val nested=item.optJSONObject("league")?.optString("name","")
-        return nested?.takeIf { it.isNotBlank() }
-            ?: item.optString("league_name","Competición").ifBlank { "Competición" }
+        val tournament=item.optJSONObject("tournament")
+        val unique=tournament?.optJSONObject("uniqueTournament")
+        val name=tournament?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" }
+            ?: unique?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("tournament","Competición").ifBlank { "Competición" }
+        val category=tournament?.optJSONObject("category") ?: unique?.optJSONObject("category")
+        val country=category?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" } ?: "Internacional"
+        return "$country · $name"
     }
 
     private fun matchTeamName(item:JSONObject, side:String):String {
-        val direct=item.optString(if(side=="home") "home_team" else "away_team","")
+        val key=if(side=="home") "homeTeam" else "awayTeam"
+        val nested=item.optJSONObject(key)?.optString("name","")
+        if(!nested.isNullOrBlank() && nested!="null") return nested
+        val direct=item.optString(key,"")
         if(direct.isNotBlank() && direct!="null") return direct
-        val nested=item.optJSONObject(side)?.optString("name","")
-        return nested?.takeIf { it.isNotBlank() } ?: if(side=="home") "Local" else "Visitante"
+        return if(side=="home") "Local" else "Visitante"
+    }
+
+    private fun matchTeamId(item:JSONObject,side:String):Int {
+        val key=if(side=="home") "homeTeam" else "awayTeam"
+        return item.optJSONObject(key)?.optInt("id",0) ?: 0
     }
 
     private fun matchScore(item:JSONObject, side:String):String {
-        val key=if(side=="home") "home_score" else "away_score"
-        val direct=item.opt(key)
-        if(direct!=null && direct!=JSONObject.NULL) return scoreText(direct)
-        val legacy=item.opt(if(side=="home") "homeScore" else "awayScore")
-        return scoreText(legacy)
+        val key=if(side=="home") "homeScore" else "awayScore"
+        val value=item.opt(key)
+        if(value!=null && value!=JSONObject.NULL) return scoreText(value)
+        return "-"
     }
 
     private fun scoreText(value:Any?):String {
         if(value==null || value==JSONObject.NULL) return "-"
-        if(value is JSONObject) return value.optString("current","-")
+        if(value is JSONObject) return value.optString("current",value.optString("display","-"))
         return value.toString()
+    }
+
+    private fun matchStartTime(item:JSONObject):String {
+        val timestamp=item.optLong("startTimestamp",0L)
+        if(timestamp>0L) return SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(timestamp*1000L))
+        return item.optString("startTime",item.optString("datetime","Hora no disponible"))
+    }
+
+    private fun matchStatus(item:JSONObject):String {
+        return item.optJSONObject("status")?.optString("description","")?.takeIf { it.isNotBlank() }
+            ?: item.optString("status","Estado no disponible")
     }
 
     private fun renderMatches(sport:String) {
         output.removeAllViews()
         val selectedIndex=leagueSpinner.selectedItemPosition.coerceAtLeast(0)
         val selectedLeagueId=availableLeagueIds.getOrNull(selectedIndex)
-        val filtered=loadedMatches.filter { selectedLeagueId==null || it.optInt("league_id",-1)==selectedLeagueId }
+        val filtered=loadedMatches.filter { selectedLeagueId==null || matchLeagueId(it)==selectedLeagueId }
         if(filtered.isEmpty()) {
             output.addView(TextView(this).apply { text="No hay partidos para esta fecha, deporte y competición."; setTextColor(Color.WHITE); setPadding(12,12,12,12) })
             return
@@ -558,10 +576,8 @@ class MainActivity : Activity() {
                 val away=matchTeamName(item,"away")
                 val homeScore=matchScore(item,"home")
                 val awayScore=matchScore(item,"away")
-                val state=item.optJSONObject("status")?.optString("description")
-                    ?: item.optString("status","No disponible")
-                val startTime=item.optString("datetime",
-                    item.optString("kickoff_utc",item.optString("start","")))
+                val state=matchStatus(item)
+                val startTime=matchStartTime(item)
                 val card=TextView(this).apply {
                     text="$home $homeScore - $awayScore $away\\n$startTime · $state"
                     textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
@@ -569,17 +585,15 @@ class MainActivity : Activity() {
                 val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,8); card.layoutParams=p
                 card.isClickable=true
                 card.setOnClickListener {
+                    homeName.setText(home); awayName.setText(away)
                     if(sport=="football") {
-                        homeName.setText(home); awayName.setText(away)
-                        val homeId=item.optInt("home_id",0)
-                        val awayId=item.optInt("away_id",0)
+                        val homeId=matchTeamId(item,"home")
+                        val awayId=matchTeamId(item,"away")
                         val fixtureId=item.optLong("id",0L)
                         if(homeId>0 && awayId>0) loadFootballTeamForm(home,away,homeId,awayId,fixtureId)
-                        else status.text="Partido seleccionado, pero la API no devolvió los identificadores de los equipos. Puedes usar el análisis manual."
+                        else status.text="Partido seleccionado, pero faltan los identificadores de los equipos en la respuesta de la API."
                     } else {
-                        homeName.setText(home); awayName.setText(away)
-                        status.text="Partido de baloncesto seleccionado. Introduce o ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
-                        analyzeBasketball()
+                        status.text="Partido de baloncesto seleccionado. Revisa los puntos esperados y pulsa ANALIZAR BALONCESTO."
                     }
                 }
                 output.addView(card)
@@ -599,290 +613,79 @@ class MainActivity : Activity() {
     )
 
     private fun historicalTeamStats(rows:JSONArray,teamId:Int,key:String):HistoricalTeamStats {
-        val recent=ArrayList<JSONObject>()
-        for(i in 0 until rows.length()) {
-            val row=rows.optJSONObject(i) ?: continue
-            if(!row.optString("status","").equals("FT",true)) continue
-            if(row.optInt("home_id",-1)!=teamId && row.optInt("away_id",-1)!=teamId) continue
-            if(row.optLong("id",0L)>0L) recent.add(row)
-            if(recent.size>=5) break
-        }
-        if(recent.isEmpty()) return HistoricalTeamStats("Estadísticas históricas: sin partidos recientes identificables.\\n",null,null,null)
-        val fields=listOf("shots" to "tiros","shots_on_target" to "tiros a puerta","fouls" to "faltas","yellow_cards" to "amarillas","corners" to "córners")
+        val fields=listOf("totalShotsOnGoal" to "tiros","shotsOnGoal" to "tiros a puerta","fouls" to "faltas","yellowCards" to "amarillas","corners" to "córners")
         val totals=fields.associate { it.first to 0.0 }.toMutableMap()
         val counts=fields.associate { it.first to 0 }.toMutableMap()
         var used=0
-        recent.forEach { fixture ->
+        var inspected=0
+        for(i in 0 until rows.length()) {
+            if(inspected>=5) break
+            val fixture=rows.optJSONObject(i) ?: continue
+            if(fixture.optJSONObject("status")?.optString("type","")!="finished") continue
+            val id=fixture.optLong("id",0L)
+            if(id<=0L) continue
+            inspected++
             try {
-                val id=fixture.optLong("id",0L)
-                val response=cachedHistoricalRequest("/fixtures/$id/stats",key)
-                if(!response.optBoolean("available",false)) return@forEach
-                val data=response.optJSONObject("data") ?: return@forEach
-                val side=if(fixture.optInt("home_id",-1)==teamId) "home" else "away"
-                val teamStats=data.optJSONObject(side) ?: return@forEach
+                val response=cachedHistoricalRequest("/api/match/$id/statistics",key)
+                val periods=response.optJSONObject("data")?.optJSONArray("statistics") ?: JSONArray()
+                var all:JSONObject?=null
+                for(p in 0 until periods.length()) {
+                    val period=periods.optJSONObject(p) ?: continue
+                    if(period.optString("period")=="ALL") { all=period; break }
+                }
+                val groups=all?.optJSONArray("groups") ?: JSONArray()
+                val isHome=fixture.optJSONObject("homeTeam")?.optInt("id",-1)==teamId
+                val isAway=fixture.optJSONObject("awayTeam")?.optInt("id",-1)==teamId
+                if(!isHome && !isAway) continue
                 var any=false
-                fields.forEach { (field,_) ->
-                    val value=teamStats.optDouble(field,Double.NaN)
-                    if(value.isFinite()) {
-                        totals[field]=(totals[field] ?: 0.0)+value
-                        counts[field]=(counts[field] ?: 0)+1
-                        any=true
+                for(g in 0 until groups.length()) {
+                    val items=groups.optJSONObject(g)?.optJSONArray("statisticsItems") ?: JSONArray()
+                    for(j in 0 until items.length()) {
+                        val item=items.optJSONObject(j) ?: continue
+                        val statKey=item.optString("key","")
+                        if(!totals.containsKey(statKey)) continue
+                        val value=item.optDouble(if(isHome) "homeValue" else "awayValue",Double.NaN)
+                        if(value.isFinite()) {
+                            totals[statKey]=(totals[statKey] ?: 0.0)+value
+                            counts[statKey]=(counts[statKey] ?: 0)+1
+                            any=true
+                        }
                     }
                 }
                 if(any) used++
             } catch(_:Exception) { }
-        }        if(used==0) return HistoricalTeamStats("Estadísticas históricas detalladas: no disponibles en los últimos partidos consultados.\\n",null,null,null)
+        }
+        if(used==0) return HistoricalTeamStats("Medias históricas de tiros, faltas, tarjetas y córners: no disponibles en la muestra consultada.\\n",null,null,null)
         val summary=fields.mapNotNull { (field,label) ->
             val n=counts[field] ?: 0
             if(n==0) null else "$label ${"%.1f".format(Locale.US,(totals[field] ?: 0.0)/n)}"
         }.joinToString(" · ")
-        val shots=if((counts["shots"] ?: 0)>0) (totals["shots"] ?: 0.0)/(counts["shots"] ?: 1) else null
-        val shotsOnTarget=if((counts["shots_on_target"] ?: 0)>0) (totals["shots_on_target"] ?: 0.0)/(counts["shots_on_target"] ?: 1) else null
-        val yellowCards=if((counts["yellow_cards"] ?: 0)>0) (totals["yellow_cards"] ?: 0.0)/(counts["yellow_cards"] ?: 1) else null
-        val corners=if((counts["corners"] ?: 0)>0) (totals["corners"] ?: 0.0)/(counts["corners"] ?: 1) else null
-        val fouls=if((counts["fouls"] ?: 0)>0) (totals["fouls"] ?: 0.0)/(counts["fouls"] ?: 1) else null
-        return HistoricalTeamStats("Media por partido en $used de hasta 5 encuentros recientes (API): $summary\\n",shots,shotsOnTarget,yellowCards,corners,fouls)
+        fun avg(field:String):Double? { val n=counts[field] ?: 0; return if(n>0) (totals[field] ?: 0.0)/n else null }
+        return HistoricalTeamStats("Media por partido en $used de hasta 5 encuentros finalizados (SportsAPI Pro): $summary\\n",
+            avg("totalShotsOnGoal"),avg("shotsOnGoal"),avg("yellowCards"),avg("corners"),avg("fouls"))
     }
 
-    private fun loadFootballTeamForm(home:String, away:String, homeId:Int, awayId:Int, fixtureId:Long) {
-        historicalExpectedShots = null
-        historicalExpectedShotsOnTarget = null
-        historicalExpectedYellowCards = null
-        historicalHomeShots = null
-        historicalAwayShots = null
-        historicalHomeShotsOnTarget = null
-        historicalAwayShotsOnTarget = null
-        historicalHomeCorners = null
-        historicalAwayCorners = null
-        historicalHomeFouls = null
-        historicalAwayFouls = null
-        historicalHomeYellowCards = null
-        historicalAwayYellowCards = null
-        val key=apiKey.text.toString().trim()
-        status.text="Descargando últimos resultados y estadísticas de $home y $away..."
-        network.execute {
-            try {
-                val homeJson=cachedHistoricalRequest("/teams/$homeId",key)
-                val awayJson=cachedHistoricalRequest("/teams/$awayId",key)
-                val homeRows=homeJson.optJSONArray("matches") ?: homeJson.optJSONArray("results") ?: JSONArray()
-                val awayRows=awayJson.optJSONArray("matches") ?: awayJson.optJSONArray("results") ?: JSONArray()
-                val homeForm=teamForm(homeRows,homeId)
-                val awayForm=teamForm(awayRows,awayId)
-                val homeHistoricalStats=historicalTeamStats(homeRows,homeId,key)
-                val awayHistoricalStats=historicalTeamStats(awayRows,awayId,key)
-                var h2hRows=JSONArray()
-                try {
-                    val h2hJson=cachedHistoricalRequest("/fixtures/h2h/$homeId/$awayId",key)
-                    h2hRows=h2hJson.optJSONArray("data")
-                        ?: h2hJson.optJSONObject("data")?.optJSONArray("matches")
-                        ?: h2hJson.optJSONArray("matches") ?: JSONArray()
-                } catch(_:Exception) { }
-                val h2hForm=teamForm(h2hRows,homeId)
-                var matchStats:JSONObject?=null
-                var lineups:JSONObject?=null
-                var matchEvents:JSONArray?=null
-                if(fixtureId>0) {
-                    try {
-                        val statsJson=request("/fixtures/$fixtureId/stats",key)
-                        if(statsJson.optBoolean("available",false)) matchStats=statsJson.optJSONObject("data")
-                    } catch(_:Exception) { }
-                    // Fetch fresh: pre-match lineups can change close to kickoff.
-                    try {
-                        val lineupJson=request("/fixtures/$fixtureId/lineups",key)
-                        if(lineupJson.optBoolean("available",false)) lineups=lineupJson.optJSONObject("data")
-                    } catch(_:Exception) { }
-                    // Events are fetched fresh so goals, cards and substitutions are current.
-                    try {
-                        val eventsJson=request("/fixtures/$fixtureId/events",key)
-                        if(eventsJson.optBoolean("available",false)) {
-                            val eventData=eventsJson.optJSONObject("data")
-                            matchEvents=eventsJson.optJSONArray("data")
-                                ?: eventData?.optJSONArray("events")
-                                ?: eventData?.optJSONArray("items")
-                        }
-                    } catch(_:Exception) { }
-                }
-                runOnUiThread {
-                    if(homeForm.matches==0 || awayForm.matches==0) {
-                        status.text="La API no devolvió suficientes resultados recientes. No se inventarán medias; puedes completar el análisis manual."
-                        return@runOnUiThread
-                    }
-                    // Proyección prepartido: prioriza el rendimiento reciente en casa/fuera.
-                    // Si no hay muestra específica, utiliza la media general disponible.
-                    val homeAttack = if(homeForm.homeMatches >= 2) homeForm.homeGoalsFor else homeForm.goalsFor
-                    val homeDefence = if(homeForm.homeMatches >= 2) homeForm.homeGoalsAgainst else homeForm.goalsAgainst
-                    val awayAttack = if(awayForm.awayMatches >= 2) awayForm.awayGoalsFor else awayForm.goalsFor
-                    val awayDefence = if(awayForm.awayMatches >= 2) awayForm.awayGoalsAgainst else awayForm.goalsAgainst
-                    val projectedHomeGoals = ((homeAttack + awayDefence) / 2.0).coerceIn(0.1,5.0)
-                    val projectedAwayGoals = ((awayAttack + homeDefence) / 2.0).coerceIn(0.1,5.0)
-                    homeGoals.setText(String.format(Locale.US,"%.2f",projectedHomeGoals))
-                    awayGoals.setText(String.format(Locale.US,"%.2f",projectedAwayGoals))
-                    val detail=StringBuilder()
-                    detail.append("FORMA RECIENTE · DATOS DE API\\n")
-                    detail.append("$home: ${homeForm.matches} partidos · forma ${homeForm.recentForm} · ${"%.2f".format(homeForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(homeForm.goalsFor)} goles a favor/partido · ${"%.2f".format(homeForm.goalsAgainst)} en contra · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
-                    detail.append("En casa (muestra reciente): ${homeForm.homeMatches} partidos · ${"%.2f".format(homeForm.homeGoalsFor)} GF/partido · ${"%.2f".format(homeForm.homeGoalsAgainst)} GC/partido\\n")
-                    detail.append("$away: ${awayForm.matches} partidos · forma ${awayForm.recentForm} · ${"%.2f".format(awayForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(awayForm.goalsFor)} goles a favor/partido · ${"%.2f".format(awayForm.goalsAgainst)} en contra · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
-                    detail.append("Fuera de casa (muestra reciente): ${awayForm.awayMatches} partidos · ${"%.2f".format(awayForm.awayGoalsFor)} GF/partido · ${"%.2f".format(awayForm.awayGoalsAgainst)} GC/partido\\n")
-                    detail.append(homeHistoricalStats.summary)
-                    detail.append(awayHistoricalStats.summary)
-                    historicalHomeShots = homeHistoricalStats.shots
-                    historicalAwayShots = awayHistoricalStats.shots
-                    historicalHomeShotsOnTarget = homeHistoricalStats.shotsOnTarget
-                    historicalAwayShotsOnTarget = awayHistoricalStats.shotsOnTarget
-                    historicalExpectedShots = if(historicalHomeShots!=null && historicalAwayShots!=null) historicalHomeShots!! + historicalAwayShots!! else null
-                    historicalExpectedShotsOnTarget = if(historicalHomeShotsOnTarget!=null && historicalAwayShotsOnTarget!=null) historicalHomeShotsOnTarget!! + historicalAwayShotsOnTarget!! else null
-                    historicalExpectedYellowCards = if(homeHistoricalStats.yellowCards!=null && awayHistoricalStats.yellowCards!=null) homeHistoricalStats.yellowCards + awayHistoricalStats.yellowCards else null
-                    historicalHomeCorners = homeHistoricalStats.corners
-                    historicalAwayCorners = awayHistoricalStats.corners
-                    historicalHomeFouls = homeHistoricalStats.fouls
-                    historicalAwayFouls = awayHistoricalStats.fouls
-                    historicalHomeYellowCards = homeHistoricalStats.yellowCards
-                    historicalAwayYellowCards = awayHistoricalStats.yellowCards
-                    if(h2hForm.matches>0) detail.append("Enfrentamientos directos (desde la perspectiva del equipo local seleccionado): ${h2hForm.matches} partidos · ${"%.2f".format(h2hForm.goalsFor)} goles a favor/partido · ${"%.2f".format(h2hForm.goalsAgainst)} en contra/partido\\n")
-                    else detail.append("Enfrentamientos directos: sin datos disponibles en la API.\\n")
-                    val hs=matchStats?.optJSONObject("home"); val as_=matchStats?.optJSONObject("away")
-                    if(hs!=null && as_!=null) {
-                        detail.append("ESTADÍSTICAS OFICIALES DEL ENCUENTRO (API)\\n")
-                        fun statLine(title:String, field:String, decimals:Int=0) {
-                            val h=hs.optDouble(field,Double.NaN)
-                            val a=as_.optDouble(field,Double.NaN)
-                            if(h.isFinite() && a.isFinite()) {
-                                val pattern=if(decimals>0) "%."+decimals+"f" else "%.0f"
-                                detail.append(title+": "+String.format(Locale.US,pattern,h)+" - "+String.format(Locale.US,pattern,a)+"\\n")
-                            }
-                        }                        statLine("Tiros totales","shots")
-                        statLine("Tiros a puerta","shots_on_target")
-                        statLine("Tiros fuera","shots_off_target")
-                        statLine("Faltas","fouls")
-                        statLine("Pases intentados","total_passes")
-                        statLine("Precisión de pase (%)","pass_accuracy",1)
-                        statLine("Entradas","tackles")
-                        statLine("Éxito en entradas (%)","tackle_success",1)
-                        statLine("Paradas","saves")
-                        statLine("Tarjetas amarillas","yellow_cards")
-                        detail.append("Los valores se muestran por equipo: local - visitante.\\n")
-                    } else detail.append("Estadísticas detalladas de este partido no disponibles en la API.\\n")
-                    if(lineups!=null) {
-                        detail.append("\nALINEACIONES OFICIALES (API)\n")
-                        fun appendLineup(side:String,title:String) {
-                            val team=lineups?.optJSONObject(side) ?: return
-                            fun names(arrayName:String):String {
-                                val arr=team.optJSONArray(arrayName) ?: JSONArray()
-                                val list=(0 until arr.length()).mapNotNull { idx ->
-                                    val player=arr.optJSONObject(idx) ?: return@mapNotNull null
-                                    val name=player.optString("name","").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                                    val position=player.optString("position","")
-                                    val shirt=player.optInt("shirt",0)
-                                    (if(shirt>0) "$shirt. " else "")+name+(if(position.isNotBlank()) " ($position)" else "")
-                                }
-                                return if(list.isEmpty()) "No disponibles" else list.joinToString(", ")
-                            }
-                            detail.append("$title\nTitulares: "+names("starters")+"\nSuplentes: "+names("subs")+"\n")
-                        }
-                        appendLineup("home",home)
-                        appendLineup("away",away)
-                    } else detail.append("\nAlineaciones: todavía no publicadas o no disponibles para este encuentro.\n")
-                    if(matchEvents!=null && matchEvents!!.length()>0) {
-                        detail.append("\nEVENTOS DEL ENCUENTRO (API)\n")
-                        for(i in 0 until matchEvents!!.length()) {
-                            val event=matchEvents!!.optJSONObject(i) ?: continue
-                            val type=event.optString("event_type",event.optString("type","evento")).replace("_"," ")
-                            val team=event.optString("team_name",event.optString("team_side",""))
-                            val player=event.optString("player_name",event.optString("player",""))
-                            val minute=event.optString("minute","").takeIf { it.isNotBlank() && it!="null" }
-                            val extra=event.optString("extra_info","").takeIf { it.isNotBlank() && it!="null" }
-                            val parts=listOfNotNull(minute?.let { "$it'" },type,player.takeIf { it.isNotBlank() },team.takeIf { it.isNotBlank() },extra)
-                            detail.append(parts.joinToString(" · ")+"\n")
-                        }
-                    } else detail.append("\nEventos: no disponibles o todavía no registrados por la API.\n")
-                    detail.append("Goles esperados: proyección propia que prioriza medias recientes como local/visitante; NO son xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
-                    output.removeAllViews()
-                    output.addView(TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
-                    status.text="Datos recientes cargados. Pulsa ANALIZAR PARTIDO para calcular todos los mercados de fútbol."
-                }
-            } catch(e:Exception) { runOnUiThread { status.text="No se pudo descargar la forma de los equipos: ${e.message}. Comprueba la clave API." } }
-        }
-    }
-
-    private data class TeamForm(
-        val matches:Int,val goalsFor:Double,val goalsAgainst:Double,
-        val wins:Int,val draws:Int,val losses:Int,
-        val recentForm:String,val pointsPerMatch:Double,
-        val homeMatches:Int,val homeGoalsFor:Double,val homeGoalsAgainst:Double,
-        val awayMatches:Int,val awayGoalsFor:Double,val awayGoalsAgainst:Double
-    )
-    private fun teamForm(rows:JSONArray,teamId:Int):TeamForm {
-        var count=0; var gf=0.0; var ga=0.0; var wins=0; var draws=0; var losses=0
-        val recentResults=StringBuilder(); var points=0
-        var homeCount=0; var homeGf=0.0; var homeGa=0.0
-        var awayCount=0; var awayGf=0.0; var awayGa=0.0
-        for(i in 0 until rows.length()) {
-            val row=rows.optJSONObject(i) ?: continue
-            if(!row.optString("status","").equals("FT",true)) continue
-            val hs=row.optInt("home_score",-1); val ascore=row.optInt("away_score",-1)
-            if(hs<0 || ascore<0) continue
-            val isHome=row.optInt("home_id",-1)==teamId
-            val isAway=row.optInt("away_id",-1)==teamId
-            if(!isHome && !isAway) continue
-            val scored=if(isHome) hs else ascore
-            val conceded=if(isHome) ascore else hs
-            count++; gf+=scored; ga+=conceded
-            when {
-                scored>conceded -> { wins++; points+=3; recentResults.append("V") }
-                scored==conceded -> { draws++; points+=1; recentResults.append("E") }
-                else -> { losses++; recentResults.append("D") }
-            }
-            if(isHome) { homeCount++; homeGf+=scored; homeGa+=conceded }
-            if(isAway) { awayCount++; awayGf+=scored; awayGa+=conceded }
-            if(count>=10) break
-        }
-        return TeamForm(
-            count,if(count>0) gf/count else 0.0,if(count>0) ga/count else 0.0,wins,draws,losses,
-            recentResults.toString(),if(count>0) points.toDouble()/count else 0.0,
-            homeCount,if(homeCount>0) homeGf/homeCount else 0.0,if(homeCount>0) homeGa/homeCount else 0.0,
-            awayCount,if(awayCount>0) awayGf/awayCount else 0.0,if(awayCount>0) awayGa/awayCount else 0.0
-        )
-    }
-    // Cachea datos históricos durante seis horas para reducir consumo de la cuota API.
-    private fun cachedHistoricalRequest(path:String,key:String):JSONObject {
-        val prefs=getPreferences(0)
-        val cacheKey="api_cache_"+key.hashCode()+"_"+path.hashCode()
-        val cached=prefs.getString(cacheKey,null)
-        if(cached!=null) {
-            try {
-                val wrapper=JSONObject(cached)
-                val savedAt=wrapper.optLong("saved_at",0L)
-                if(System.currentTimeMillis()-savedAt < 6*60*60*1000L) {
-                    return JSONObject(wrapper.getString("body"))
-                }
-            } catch(_:Exception) { }
-        }
-        val fresh=request(path,key)
-        try {
-            prefs.edit().putString(cacheKey,JSONObject()
-                .put("saved_at",System.currentTimeMillis())
-                .put("body",fresh.toString()).toString()).apply()
-        } catch(_:Exception) { }
-        return fresh
-    }
-
-    private fun request(path:String,key:String):JSONObject {
+    private fun request(path:String,key:String,sport:String="football"):JSONObject {
         var connection:HttpURLConnection?=null
         try {
-            connection=(URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection).apply {                requestMethod="GET"; connectTimeout=20000; readTimeout=30000
+            val safeSport=if(sport=="basketball") "basketball" else "football"
+            val normalizedPath=if(path.startsWith("/")) path else "/$path"
+            connection=(URL("https://api.sportsapipro.com/v2/$safeSport"+normalizedPath).openConnection() as HttpURLConnection).apply {
+                requestMethod="GET"; connectTimeout=20000; readTimeout=30000
                 setRequestProperty("Accept","application/json")
-                setRequestProperty("X-Api-Key",key)
-                setRequestProperty("User-Agent","SportsAIPro-Android/4.3")
+                setRequestProperty("x-api-key",key)
+                setRequestProperty("User-Agent","SportsAIPro-Android/4.3-SportsAPIPro")
             }
             val code=connection.responseCode
             val stream=if(code in 200..299) connection.inputStream else connection.errorStream
             val body=stream?.bufferedReader()?.use{it.readText()} ?: ""
             if(code !in 200..299) {
-                val detail=try { JSONObject(body).optJSONObject("error")?.optString("message") ?: body.take(180) } catch(_:Exception) { body.take(180) }
-                throw Exception("HTTP "+code+" "+detail)
+                val detail=try { JSONObject(body).optJSONObject("error")?.optString("message") ?: JSONObject(body).optString("message",body.take(180)) } catch(_:Exception) { body.take(180) }
+                throw Exception("HTTP $code $detail")
             }
             val json=JSONObject(body)
-            if(json.has("error")) throw Exception(json.optJSONObject("error")?.optString("message","Error del proveedor"))
+            if(json.optBoolean("success",true)==false) throw Exception(json.optString("message",json.optString("error","Error de SportsAPI Pro")))
+            if(json.has("error")) throw Exception(json.optJSONObject("error")?.optString("message","Error del proveedor") ?: "Error del proveedor")
             return json
         } finally { connection?.disconnect() }
     }
