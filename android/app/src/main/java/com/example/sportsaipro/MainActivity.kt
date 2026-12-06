@@ -125,7 +125,7 @@ class MainActivity : Activity() {
         fun heading(value: String) { page.addView(label(value,19f,green)) }
         fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
-        page.addView(label("SPORTSAIPRO 4.4",29f,green))
+        page.addView(label("SPORTSAIPRO 5.0",29f,green))
         page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
 
         heading("CALENDARIO DE PARTIDOS")
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         page.addView(sportSpinner)
         page.addView(label("PAÍS",14f,Color.WHITE))
         countrySpinner=Spinner(this)
-        countrySpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todos los países"))
+        countrySpinner.adapter=leagueSpinnerAdapter(listOf("Todos los países"))
         page.addView(countrySpinner)
         countrySpinner.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
@@ -155,7 +155,7 @@ class MainActivity : Activity() {
         }
         page.addView(label("LIGA / COMPETICIÓN",14f,Color.WHITE))
         leagueSpinner=Spinner(this)
-        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+        leagueSpinner.adapter=leagueSpinnerAdapter(listOf("Todas las competiciones"))
         leagueSpinner.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
@@ -587,11 +587,9 @@ class MainActivity : Activity() {
                 for(i in 0 until games.length()) games.optJSONObject(i)?.let { matches.add(it) }
                 runOnUiThread {
                     loadedMatches=matches
-                    if(matches.isNotEmpty()) {
-                        val all=matches.mapNotNull { item -> val id=matchLeagueId(item); if(id>0) id to matchLeague(item) else null }.distinctBy { it.first }.sortedBy { it.second }
-                        availableLeagueIds=listOf(null)+all.map { it.first }
-                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las competiciones")+all.map { it.second })
-                    }
+                    // El selector se alimenta del catálogo oficial, no de las ligas
+                    // que casualmente tengan partidos en la fecha consultada.
+                    populateLeagueSpinner()
                     renderMatches("football")
                     val msg=(if(liveOnly) "Consulta en directo" else "Calendario cargado")+" · "+matches.size+" partidos."
                     status.text=if(matches.isEmpty()) msg+" La API respondió, pero no hay partidos para esa fecha." else msg
@@ -612,13 +610,19 @@ class MainActivity : Activity() {
     }
 
     private fun matchLeague(item:JSONObject):String {
-        val competition=item.optJSONObject("competition") ?: item.optJSONObject("tournament")
-        val name=competition?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" }
-            ?: item.optString("competitionName",item.optString("tournament","Competición"))
-        val countryId=competition?.optInt("countryId",0) ?: item.optInt("countryId",0)
-        val country=countryNames[countryId] ?: competition?.optJSONObject("country")?.optString("name","")
-            ?: item.optString("country","Internacional")
-        return country+" · "+name
+        val id=matchLeagueId(item)
+        val catalog=leagueCatalog.firstOrNull { id>0 && competitionId(it)==id }
+        if(catalog!=null) return (competitionCountry(catalog) ?: "Internacional")+"  |  "+competitionName(catalog)
+        val competition=nestedObject(item,"competition","tournament","uniqueTournament")
+        val name=firstText(item,"competitionName","competition_name","tournamentName")
+            ?: firstText(competition,"name","displayName","title","shortName")
+            ?: "Competición #"+(id.takeIf { it>0 } ?: "sin ID")
+        val country=firstText(item,"countryName","country_name","country")
+            ?: firstText(nestedObject(item,"country"),"name","displayName")
+            ?: firstText(nestedObject(competition,"country"),"name","displayName")
+            ?: countryNames[countryId(item)]
+            ?: "Internacional"
+        return country+"  |  "+name
     }
 
     private fun matchTeamName(item:JSONObject,side:String):String {
