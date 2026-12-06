@@ -94,16 +94,42 @@ class FeatureScreenActivity : Activity() {
                 body.addView(text("SELECCIONA UN MERCADO", 12f, muted, true))
                 markets.forEach { item ->
                     card(item.second.first, item.second.second) {
-                        startActivity(Intent(this, FeatureScreenActivity::class.java).putExtra("screen", item.first))
+                        val next=Intent(this, FeatureScreenActivity::class.java).putExtra("screen", item.first)
+                        next.putExtra("league_id", intent.getIntExtra("league_id",0))
+                        next.putExtra("home_team", intent.getStringExtra("home_team") ?: "")
+                        next.putExtra("away_team", intent.getStringExtra("away_team") ?: "")
+                        startActivity(next)
                     }
                 }
             }
             else -> if (isMarketDetail && market != null) {
                 card("MERCADO", market.second.first + "\n" + market.second.second)
-                card("ESTADÍSTICAS HISTÓRICAS", "Esta pantalla está reservada exclusivamente a este mercado. Los porcentajes se mostrarán cuando estén calculados a partir de resultados históricos válidos de la competición seleccionada.")
-                card("DISPONIBILIDAD", if (screen == "MKT_CORNERS" || screen == "MKT_CARDS") "No todas las ligas publican córners o tarjetas. Si la fuente no aporta esos datos, aparecerá «Sin datos»." else "Se necesitan resultados históricos suficientes. La ausencia de datos se indicará como «Sin datos», nunca como 0%.")
+                val leagueId=intent.getIntExtra("league_id",0)
+                val home=intent.getStringExtra("home_team") ?: ""
+                val away=intent.getStringExtra("away_team") ?: ""
+                val reportView=text("ESTADÍSTICAS HISTÓRICAS\nConsultando resultados públicos…",13f,Color.WHITE)
+                reportView.setPadding(16,16,16,16)
+                reportView.background=android.graphics.drawable.GradientDrawable().apply {
+                    setColor(surface); cornerRadius=18f
+                    setStroke(1,Color.rgb(43,62,84))
+                }
+                body.addView(reportView)
+                if(leagueId>0 && home.isNotBlank() && away.isNotBlank()) {
+                    Thread {
+                        val report=try {
+                            OpenMatchdayRepository.marketReport(leagueId,home,away,screen)
+                        } catch(e:Exception) {
+                            "No se pudo consultar el histórico: ${e.message ?: "error de conexión"}."
+                        }
+                        runOnUiThread { reportView.text=report }
+                    }.start()
+                } else {
+                    reportView.text="Primero selecciona un partido desde PARTIDOS. Después abre MERCADOS desde la ficha del encuentro para ver sus estadísticas históricas."
+                }
                 card("VOLVER A MERCADOS", "Regresar al catálogo de mercados.") {
-                    startActivity(Intent(this, FeatureScreenActivity::class.java).putExtra("screen", "MERCADOS"))
+                    val back=Intent(this, FeatureScreenActivity::class.java).putExtra("screen", "MERCADOS")
+                    back.putExtra("league_id",leagueId); back.putExtra("home_team",home); back.putExtra("away_team",away)
+                    startActivity(back)
                     finish()
                 }
                 card("AVISO", "Las frecuencias históricas no son garantías ni predicciones seguras.")
