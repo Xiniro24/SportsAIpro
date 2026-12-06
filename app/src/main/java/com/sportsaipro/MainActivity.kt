@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -65,6 +66,9 @@ fun SportsAIProApp() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf<JSONObject?>(null) }
+    var stats by remember { mutableStateOf<JSONObject?>(null) }
+    var events by remember { mutableStateOf<JSONArray?>(null) }
+    var lineups by remember { mutableStateOf<JSONObject?>(null) }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var tab by remember { mutableStateOf("PARTIDOS") }
     val scope = rememberCoroutineScope()
@@ -208,8 +212,17 @@ fun SportsAIProApp() {
                         } else LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             items(visible,key={it.id}) { match ->
                                 MatchCard(match,apiKey) {
-                                    selectedMatch=match; detail=null
-                                    scope.launch { try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} } catch(e:Exception){error=friendlyError(e)} }
+                                    selectedMatch=match; detail=null; stats=null; events=null; lineups=null
+                                    scope.launch {
+                                        try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} }
+                                        catch(e:Exception) { error=friendlyError(e) }
+                                        try { stats=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id+"/stats",apiKey)} }
+                                        catch(_:Exception) { stats=null }
+                                        try { events=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id+"/events",apiKey).optJSONArray("data")} }
+                                        catch(_:Exception) { events=null }
+                                        try { lineups=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id+"/lineups",apiKey)} }
+                                        catch(_:Exception) { lineups=null }
+                                    }
                                 }
                             }
                         }
@@ -240,21 +253,87 @@ fun SportsAIProApp() {
 
     if(selectedMatch!=null) AlertDialog(onDismissRequest={selectedMatch=null;detail=null},containerColor=Panel,
         title={Text(selectedMatch!!.home+"  vs  "+selectedMatch!!.away,color=White,fontWeight=FontWeight.Bold)},
-        text={Column {
+        text={Column(Modifier.heightIn(max=560.dp).verticalScroll(rememberScrollState())) {
             Text(selectedMatch!!.hs+"  –  "+selectedMatch!!.ascore,color=Lime,fontSize=30.sp,fontWeight=FontWeight.Black)
             Text(selectedMatch!!.league,color=Mint,fontSize=12.sp)
             Spacer(Modifier.height(10.dp))
             val fixture=detail?.optJSONObject("fixture")
             if(fixture==null) Text("Cargando ficha del encuentro…",color=Muted)
             else {
-                Text("Estado: "+fixture.optString("status",selectedMatch!!.status),color=White)
-                Text("Fecha: "+fixture.optString("datetime",selectedMatch!!.kickoff),color=Muted)
-                Text("ID: "+selectedMatch!!.id,color=Muted,fontSize=11.sp)
-                Text("Las estadísticas avanzadas dependen de la cobertura disponible para esta competición.",color=Muted,fontSize=12.sp)
+                Text(fixture.optString("status",selectedMatch!!.status)+" · "+fixture.optString("datetime",selectedMatch!!.kickoff),color=Muted,fontSize=12.sp)
+                Spacer(Modifier.height(16.dp))
+                Text("ESTADÍSTICAS",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
+                val statData=stats?.optJSONObject("data")
+                val home=statData?.optJSONObject("home")
+                val away=statData?.optJSONObject("away")
+                if(stats?.optBoolean("available",false)==true && home!=null && away!=null) {
+                    StatCompare("Tiros",home.optDouble("shots"),away.optDouble("shots"))
+                    StatCompare("A puerta",home.optDouble("shots_on_target"),away.optDouble("shots_on_target"))
+                    StatCompare("Pases",home.optDouble("total_passes"),away.optDouble("total_passes"))
+                    StatCompare("Precisión de pase",home.optDouble("pass_accuracy"),away.optDouble("pass_accuracy"),"%")
+                    StatCompare("Faltas",home.optDouble("fouls"),away.optDouble("fouls"))
+                    StatCompare("Entradas",home.optDouble("tackles"),away.optDouble("tackles"))
+                    StatCompare("Paradas",home.optDouble("saves"),away.optDouble("saves"))
+                    StatCompare("Tarjetas amarillas",home.optDouble("yellow_cards"),away.optDouble("yellow_cards"))
+                } else Text("Estadísticas no disponibles para este encuentro.",color=Muted,fontSize=12.sp)
+                Spacer(Modifier.height(16.dp))
+                Text("EVENTOS DEL PARTIDO",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
+                val eventList=events
+                if(eventList==null || eventList.length()==0) Text("No hay eventos disponibles todavía.",color=Muted,fontSize=12.sp)
+                else for(i in 0 until eventList.length()) {
+                    val ev=eventList.optJSONObject(i) ?: continue
+                    Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(ev.optString("minute",""),color=Lime,fontSize=11.sp,fontWeight=FontWeight.Bold,modifier=Modifier.width(42.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(ev.optString("player_name","Evento"),color=White,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                            Text(ev.optString("event_type","").replace("_"," ").uppercase(),color=Muted,fontSize=9.sp)
+                        }
+                        Text(if(ev.optString("team_side")=="home") selectedMatch!!.home else selectedMatch!!.away,color=Muted,fontSize=9.sp)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("ALINEACIONES",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
+                val lineupData=lineups?.optJSONObject("data")
+                if(lineups?.optBoolean("available",false)==true && lineupData!=null) {
+                    LineupColumn(selectedMatch!!.home,lineupData.optJSONObject("home"))
+                    Spacer(Modifier.height(8.dp))
+                    LineupColumn(selectedMatch!!.away,lineupData.optJSONObject("away"))
+                } else Text("Alineaciones pendientes o no disponibles.",color=Muted,fontSize=12.sp)
+                Text("Fuente: SportAPI · ID "+selectedMatch!!.id,color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=12.dp))
             }
         }},
-        confirmButton={TextButton(onClick={selectedMatch=null;detail=null}){Text("CERRAR",color=Lime)}}
+        confirmButton={TextButton(onClick={selectedMatch=null;detail=null;stats=null;events=null;lineups=null}){Text("CERRAR",color=Lime)}}
     )
+}
+
+@Composable
+private fun StatCompare(label:String,home:Double,away:Double,suffix:String="") {
+    Column(Modifier.fillMaxWidth().padding(vertical=5.dp)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text(home.toString().removeSuffix(".0")+suffix,color=White,fontSize=11.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+            Text(label,color=Muted,fontSize=10.sp)
+            Text(away.toString().removeSuffix(".0")+suffix,color=White,fontSize=11.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.End,modifier=Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(4.dp))
+        val total=(home+away).coerceAtLeast(1.0)
+        Row(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Panel2)) {
+            Box(Modifier.weight((home/total).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Lime))
+            Box(Modifier.weight((away/total).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Mint))
+        }
+    }
+}
+
+@Composable
+private fun LineupColumn(team:String,side:JSONObject?) {
+    Column(Modifier.fillMaxWidth().background(Panel2,RoundedCornerShape(12.dp)).padding(10.dp)) {
+        Text(team,color=White,fontSize=12.sp,fontWeight=FontWeight.Bold)
+        val starters=side?.optJSONArray("starters")
+        if(starters==null || starters.length()==0) Text("Once inicial no disponible",color=Muted,fontSize=10.sp)
+        else for(i in 0 until starters.length()) {
+            val player=starters.optJSONObject(i) ?: continue
+            Text(player.optString("shirt","")+"  "+player.optString("name","Jugador")+" · "+player.optString("position",""),color=Muted,fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
+        }
+    }
 }
 
 @Composable
