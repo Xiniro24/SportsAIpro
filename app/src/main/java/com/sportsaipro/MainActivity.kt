@@ -282,15 +282,17 @@ fun SportsAIProApp() {
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(value=keyDraft,onValueChange={keyDraft=it},label={Text("Clave API (opcional)")},singleLine=true,
                 colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Lime,focusedLabelColor=Lime,cursorColor=Lime))
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(onClick={
+                apiKey=""; keyDraft=""; prefs.edit().remove("api_key").apply()
+                demoMode=true; showKey=false; loadLeagues(); loadFixtures()
+            },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Lime),
+                border=BorderStroke(1.dp,Lime)) { Text("CONTINUAR EN MODO DEMO",fontWeight=FontWeight.Bold) }
         }},
         confirmButton={Button(onClick={
             apiKey=keyDraft.trim(); prefs.edit().putString("api_key",apiKey).apply(); showKey=false
             if(apiKey.isBlank()) { demoMode=true; loadLeagues(); loadFixtures() } else { demoMode=false; loadLeagues(); loadFixtures() }
-        },colors=ButtonDefaults.buttonColors(containerColor=Lime)){Text("GUARDAR Y CONECTAR",color=Ink)}},
-        dismissButton={TextButton(onClick={
-            apiKey=""; keyDraft=""; prefs.edit().remove("api_key").apply()
-            demoMode=true; showKey=false; loadLeagues(); loadFixtures()
-        }){Text("CONTINUAR EN MODO DEMO",color=Lime)}}
+        },colors=ButtonDefaults.buttonColors(containerColor=Lime)){Text("GUARDAR Y CONECTAR",color=Ink)}}
     )
 
     if(selectedMatch!=null) AlertDialog(onDismissRequest={selectedMatch=null;detail=null},containerColor=Panel,
