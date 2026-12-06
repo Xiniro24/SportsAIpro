@@ -1,0 +1,292 @@
+package com.example.sportsaipro
+
+import android.app.Activity
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.graphics.Color
+import android.widget.*
+import org.json.JSONObject
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+    private val bg = Color.rgb(10,17,31)
+    private val panel = Color.rgb(24,35,54)
+    private val green = Color.rgb(61,220,151)
+    private val network = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var apiKey: EditText
+    private lateinit var matchDate: EditText
+    private lateinit var output: LinearLayout
+    private lateinit var status: TextView
+    private var autoRefresh = true
+    private val refreshTask = object : Runnable {
+        override fun run() {
+            if (autoRefresh && ::apiKey.isInitialized && apiKey.text.isNotBlank()) {
+                loadMatches(true)
+                handler.postDelayed(this, 60_000L)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        screen()
+        handler.postDelayed(refreshTask, 60_000L)
+    }
+
+    private fun screen() {
+        val scroll = ScrollView(this)
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22,24,22,28)
+            setBackgroundColor(bg)
+        }
+        scroll.addView(page)
+        fun label(value: String, size: Float = 15f, color: Int = Color.WHITE) =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                setPadding(0,8,0,8)
+            }
+        fun field(hintText: String, value: String = "") = EditText(this).apply {
+            hint = hintText
+            setText(value)
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setSingleLine(true)
+            setPadding(14,8,14,8)
+            setBackgroundColor(panel)
+        }
+        fun heading(value: String) { page.addView(label(value,19f,green)) }
+
+        page.addView(label("SPORTSAIPRO 5.0",28f,green))
+        page.addView(label("Análisis de fútbol con datos reales de SportAPI",14f,Color.LTGRAY))
+        heading("CLAVE API SPORTAPI")
+        apiKey = field("Pega aquí tu clave sk_live_")
+        apiKey.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        apiKey.setText(getPreferences(0).getString("sportapi_key","") ?: "")
+        page.addView(apiKey)
+        page.addView(Button(this).apply {
+            text = "GUARDAR CLAVE"
+            setOnClickListener {
+                val key = apiKey.text.toString().trim()
+                if (!key.startsWith("sk_live_")) showStatus("La clave debe comenzar por sk_live_.")
+                else {
+                    getPreferences(0).edit().putString("sportapi_key",key).apply()
+                    showStatus("Clave guardada en el almacenamiento privado de la aplicación.")
+                }
+            }
+        })
+        heading("PARTIDOS")
+        matchDate = field("Fecha YYYY-MM-DD",today())
+        page.addView(matchDate)
+        page.addView(Button(this).apply {
+            text = "CARGAR PARTIDOS DE LA FECHA"
+            setOnClickListener { loadMatches(false) }
+        })
+        page.addView(Button(this).apply {
+            text = "PARTIDOS EN DIRECTO"
+            setOnClickListener { loadMatches(true) }
+        })
+        status = label("Introduce tu clave API y carga los partidos.",13f,Color.YELLOW)
+        status.setPadding(12,12,12,12)
+        status.setBackgroundColor(panel)
+        page.addView(status)
+        heading("RESULTADOS Y ANÁLISIS")
+        output = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(output)
+        page.addView(label("Fuente: SportAPI. Las estadísticas solo se muestran cuando el proveedor las devuelve. La API no ofrece cuotas de apuestas ni xG. No se presentan estimaciones como aciertos verificados. La aplicación no realiza apuestas.",12f,Color.YELLOW))
+        setContentView(scroll)
+    }
+
+    private fun today(): String = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+
+    private fun showStatus(value: String) {
+        if (::status.isInitialized) status.text = value
+    }
+
+    private fun loadMatches(liveOnly: Boolean) {
+        val key = apiKey.text.toString().trim()
+        val date = matchDate.text.toString().trim()
+        if (!key.startsWith("sk_live_")) {
+            showStatus("Falta una clave SportAPI válida. Pégala y pulsa GUARDAR CLAVE.")
+            return
+        }
+        if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+            showStatus("Fecha no válida. Usa el formato YYYY-MM-DD.")
+            return
+        }
+        getPreferences(0).edit().putString("sportapi_key",key).apply()
+        showStatus("Conectando con SportAPI...")
+        output.removeAllViews()
+        network.execute {
+            try {
+                val json = request("/fixtures/date/" + date,key)
+                val data = json.optJSONArray("data") ?: JSONArray()
+                val matches = ArrayList<JSONObject>()
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val live = item.optString("status").equals("LIVE",true)
+                    if (!liveOnly || live) matches.add(item)
+                }
+                runOnUiThread {
+                    showStatus("Conexión correcta · " + matches.size + " partidos" + (if (liveOnly) " en directo" else "") + " · " + date)
+                    output.removeAllViews()
+                    if (matches.isEmpty()) {
+                        output.addView(TextView(this).apply {
+                            text = if (liveOnly) "No hay partidos marcados como LIVE en esta fecha." else "La API no devuelve partidos para esta fecha."
+                            setTextColor(Color.WHITE)
+                            setPadding(0,12,0,12)
+                        })
+                    }
+                    matches.forEach { addMatchCard(it,key) }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { showStatus(errorMessage(e)) }
+            }
+        }
+    }
+
+    private fun request(path: String,key: String): JSONObject {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL("https://sportapi.ai/api" + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 20000
+                setRequestProperty("Accept","application/json")
+                setRequestProperty("X-Api-Key",key)
+                setRequestProperty("User-Agent","SportsAIPro-Android/5.0")
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) {
+                val message = try { JSONObject(body).optString("error","HTTP " + code) } catch (_: Exception) { "HTTP " + code }
+                throw Exception("SportAPI HTTP " + code + ": " + message)
+            }
+            val json = JSONObject(body)
+            if (!json.optBoolean("success",true)) throw Exception(json.optString("error","La API indicó un error."))
+            return json
+        } finally { connection?.disconnect() }
+    }
+
+    private fun addMatchCard(match: JSONObject,key: String) {
+        val home = match.optString("home_team","Local")
+        val away = match.optString("away_team","Visitante")
+        val homeScore = if (match.isNull("home_score")) "-" else match.optString("home_score")
+        val awayScore = if (match.isNull("away_score")) "-" else match.optString("away_score")
+        val league = match.optString("league_name","Competición")
+        val state = match.optString("status","Estado no disponible")
+        val minute = match.optString("minute","")
+        val id = match.optLong("id",-1L)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14,12,14,12)
+            setBackgroundColor(panel)
+            val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT)
+            params.setMargins(0,0,0,14)
+            layoutParams = params
+        }
+        card.addView(TextView(this).apply { text = league; textSize = 13f; setTextColor(green) })
+        card.addView(TextView(this).apply {
+            text = home + "  " + homeScore + " - " + awayScore + "  " + away
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setPadding(0,6,0,6)
+        })
+        card.addView(TextView(this).apply {
+            text = "Estado: " + state + (if (minute.isNotBlank() && minute != "null") " · " + minute else "")
+            textSize = 13f
+            setTextColor(Color.LTGRAY)
+        })
+        if (id > 0) card.addView(Button(this).apply {
+            text = "VER ESTADÍSTICAS Y EVENTOS"
+            setOnClickListener { loadMatchDetail(id,home,away,key) }
+        })
+        output.addView(card)
+    }
+
+    private fun loadMatchDetail(id: Long,home: String,away: String,key: String) {
+        showStatus("Cargando estadísticas de " + home + " - " + away + "...")
+        network.execute {
+            try {
+                val fixtureJson = request("/fixtures/" + id,key)
+                val fixture = fixtureJson.optJSONObject("fixture") ?: JSONObject()
+                val statsJson = try { request("/fixtures/" + id + "/stats",key) } catch (_: Exception) { JSONObject() }
+                val eventsJson = try { request("/fixtures/" + id + "/events",key) } catch (_: Exception) { JSONObject() }
+                val stats = statsJson.optJSONObject("data")
+                val events = eventsJson.optJSONArray("data") ?: fixture.optJSONArray("events") ?: JSONArray()
+                val report = StringBuilder()
+                report.append(home + " - " + away + "\n")
+                report.append("Estado: " + fixture.optString("status","No disponible") + " · Minuto: " + fixture.optString("minute","-") + "\n\n")
+                if (stats != null && statsJson.optBoolean("available",true)) {
+                    appendStats(report,"LOCAL",stats.optJSONObject("home"))
+                    appendStats(report,"VISITANTE",stats.optJSONObject("away"))
+                } else report.append("Estadísticas detalladas no disponibles para este partido.\n")
+                report.append("\nEVENTOS DEL PARTIDO\n")
+                if (events.length() == 0) report.append("El proveedor no ha devuelto eventos.\n")
+                for (i in 0 until events.length()) {
+                    val event = events.optJSONObject(i) ?: continue
+                    report.append(event.optString("minute","") + " " + event.optString("event_type","Evento") + " · " + event.optString("team_side","") + " · " + event.optString("player_name","") + "\n")
+                }
+                runOnUiThread {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Ficha detallada")
+                        .setMessage(report.toString())
+                        .setPositiveButton("CERRAR",null)
+                        .show()
+                    showStatus("Ficha consultada. Los campos ausentes se indican como no disponibles.")
+                }
+            } catch (e: Exception) {
+                runOnUiThread { showStatus("No se pudo cargar la ficha: " + errorMessage(e)) }
+            }
+        }
+    }
+
+    private fun appendStats(out: StringBuilder,title: String,data: JSONObject?) {
+        out.append(title + "\n")
+        if (data == null) {
+            out.append("Sin datos disponibles.\n")
+            return
+        }
+        val fields = listOf(
+            "shots" to "Tiros","shots_on_target" to "Tiros a puerta",
+            "shots_off_target" to "Tiros fuera","fouls" to "Faltas",
+            "total_passes" to "Pases","pass_accuracy" to "Precisión de pase %",
+            "tackles" to "Entradas","tackle_success" to "Entradas ganadas %",
+            "saves" to "Paradas","yellow_cards" to "Tarjetas amarillas"
+        )
+        fields.forEach { pair ->
+            if (!data.isNull(pair.first)) out.append(pair.second + ": " + data.opt(pair.first) + "\n")
+        }
+        out.append("\n")
+    }
+
+    private fun errorMessage(e: Exception): String {
+        val message = e.message ?: "Error de conexión"
+        return when {
+            message.contains("HTTP 401") -> "Clave API incorrecta o revocada (401). Genera una nueva en SportAPI."
+            message.contains("HTTP 429") -> "Límite de peticiones SportAPI alcanzado (429). Espera al reinicio."
+            message.contains("Unable to resolve host",true) -> "No se puede resolver sportapi.ai. Comprueba Internet o DNS."
+            message.contains("failed to connect",true) || message.contains("timeout",true) -> "No se pudo conectar con sportapi.ai. Comprueba la red e inténtalo de nuevo."
+            else -> message
+        }
+    }
+
+    override fun onDestroy() {
+        autoRefresh = false
+        handler.removeCallbacks(refreshTask)
+        network.shutdownNow()
+        super.onDestroy()
+    }
+}
