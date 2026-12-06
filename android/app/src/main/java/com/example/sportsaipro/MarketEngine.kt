@@ -20,6 +20,7 @@ data class MatchModelInput(
     val awayExpectedGoals: Double,
     val expectedCorners: Double? = null,
     val expectedCards: Double? = null,
+    val expectedYellowCards: Double? = null,
     val expectedHomeShots: Double? = null,
     val expectedAwayShots: Double? = null,
     val expectedHomeShotsOnTarget: Double? = null,
@@ -43,7 +44,7 @@ object MarketEngine {
         p.indices.filter { it >= line }.sumOf { p[it] }.coerceIn(0.0, 1.0)
 
     private fun confidence(input: MatchModelInput): String {
-        val values = listOfNotNull(input.expectedCorners, input.expectedCards,
+        val values = listOfNotNull(input.expectedCorners, input.expectedCards, input.expectedYellowCards,
             input.expectedHomeShots, input.expectedAwayShots,
             input.expectedHomeShotsOnTarget, input.expectedAwayShotsOnTarget)
         return when {
@@ -146,7 +147,8 @@ object MarketEngine {
             }
         }
         addCountMarkets("Córners", input.expectedCorners, listOf(5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5))
-        addCountMarkets("Tarjetas", input.expectedCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
+        addCountMarkets("Tarjetas totales (media manual)", input.expectedCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
+        addCountMarkets("Tarjetas amarillas (media histórica API)", input.expectedYellowCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
         val totalShots = if (input.expectedHomeShots != null && input.expectedAwayShots != null)
             input.expectedHomeShots + input.expectedAwayShots else null
         val totalShotsOnTarget = if (input.expectedHomeShotsOnTarget != null && input.expectedAwayShotsOnTarget != null)
