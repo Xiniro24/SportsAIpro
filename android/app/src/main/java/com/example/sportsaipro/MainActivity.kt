@@ -705,6 +705,18 @@ class MainActivity : Activity() {
                                         text=report; textSize=14f; setTextColor(Color.WHITE)
                                         setPadding(16,16,16,16); setBackgroundColor(panel)
                                     })
+                                    val openMarkets=Button(this).apply {
+                                        text="ABRIR MERCADOS DEL PARTIDO"; isAllCaps=false
+                                        setOnClickListener {
+                                            val marketsIntent=Intent(this@MainActivity, FeatureScreenActivity::class.java)
+                                                .putExtra("screen","MERCADOS")
+                                                .putExtra("league_id",leagueId)
+                                                .putExtra("home_team",home)
+                                                .putExtra("away_team",away)
+                                            startActivity(marketsIntent)
+                                        }
+                                    }
+                                    output.addView(openMarkets)
                                     status.text="Informe histórico cargado · fuente pública Open-Matchday."
                                 }
                             } catch(e:Exception) {
