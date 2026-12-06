@@ -367,7 +367,10 @@ class MainActivity : Activity() {
                     val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"
                     val json=request(livePath,key)
                     val data=json.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until data.length()) {\n                        val item=data.optJSONObject(i) ?: continue\n                        if(sport=="basketball" || item.optString("status").equals("LIVE",true)) matches.add(item)\n                    }
+                    for(i in 0 until data.length()) {
+                        val item=data.optJSONObject(i) ?: continue
+                        if(sport=="basketball" || item.optString("status").equals("LIVE",true)) matches.add(item)
+                    }
                 } else {
                     var cursor:String?=null
                     var pageCount=0
