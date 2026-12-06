@@ -498,8 +498,16 @@ class MainActivity : Activity() {
                         status.text="La API no devolvió suficientes resultados recientes. No se inventarán medias; puedes completar el análisis manual."
                         return@runOnUiThread
                     }
-                    homeGoals.setText(String.format(Locale.US,"%.2f",((homeForm.goalsFor+awayForm.goalsAgainst)/2.0).coerceIn(0.1,5.0)))
-                    awayGoals.setText(String.format(Locale.US,"%.2f",((awayForm.goalsFor+homeForm.goalsAgainst)/2.0).coerceIn(0.1,5.0)))
+                    // Proyección prepartido: prioriza el rendimiento reciente en casa/fuera.
+                    // Si no hay muestra específica, utiliza la media general disponible.
+                    val homeAttack = if(homeForm.homeMatches >= 2) homeForm.homeGoalsFor else homeForm.goalsFor
+                    val homeDefence = if(homeForm.homeMatches >= 2) homeForm.homeGoalsAgainst else homeForm.goalsAgainst
+                    val awayAttack = if(awayForm.awayMatches >= 2) awayForm.awayGoalsFor else awayForm.goalsFor
+                    val awayDefence = if(awayForm.awayMatches >= 2) awayForm.awayGoalsAgainst else awayForm.goalsAgainst
+                    val projectedHomeGoals = ((homeAttack + awayDefence) / 2.0).coerceIn(0.1,5.0)
+                    val projectedAwayGoals = ((awayAttack + homeDefence) / 2.0).coerceIn(0.1,5.0)
+                    homeGoals.setText(String.format(Locale.US,"%.2f",projectedHomeGoals))
+                    awayGoals.setText(String.format(Locale.US,"%.2f",projectedAwayGoals))
                     val detail=StringBuilder()
                     detail.append("FORMA RECIENTE · DATOS DE API\\n")
                     detail.append("$home: ${homeForm.matches} partidos · ${"%.2f".format(homeForm.goalsFor)} goles a favor/partido · ${"%.2f".format(homeForm.goalsAgainst)} en contra · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
@@ -516,7 +524,7 @@ class MainActivity : Activity() {
                         if(onTarget>=0) detail.append("Tiros a puerta del partido: $onTarget\\n")
                         detail.append("Estadísticas del encuentro añadidas cuando la API las ofrece.\\n")
                     } else detail.append("Estadísticas detalladas de este partido no disponibles.\\n")
-                    detail.append("Los xG mostrados son una proyección derivada de goles recientes, NO xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
+                    detail.append("Goles esperados: proyección propia que prioriza medias recientes como local/visitante; NO son xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
                     output.removeAllViews()
                     output.addView(TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
                     status.text="Datos recientes cargados. Pulsa ANALIZAR PARTIDO para calcular todos los mercados de fútbol."
