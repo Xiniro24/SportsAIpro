@@ -576,7 +576,7 @@ class MainActivity : Activity() {
                     loadedMatches=matches
                     if(sport=="football") {
                         val fixtureLeagues=matches.mapNotNull { item ->
-                            val id=item.optInt("league_id",0)
+                            val id=matchLeagueId(item)
                             val name=matchLeague(item)
                             if(id>0 && name.isNotBlank()) id to name else null
                         }
@@ -599,6 +599,15 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun matchLeagueId(item:JSONObject):Int {
+        val direct=item.optInt("league_id",0)
+        if(direct>0) return direct
+        val nested=item.optJSONObject("league")?.optInt("id",0) ?: 0
+        if(nested>0) return nested
+        val competition=item.optJSONObject("competition")?.optInt("id",0) ?: 0
+        return competition
+    }
+
     private fun matchLeague(item:JSONObject):String {
         val nested=item.optJSONObject("league")?.optString("name","")
         return nested?.takeIf { it.isNotBlank() }
@@ -630,7 +639,7 @@ class MainActivity : Activity() {
         output.removeAllViews()
         val selectedIndex=leagueSpinner.selectedItemPosition.coerceAtLeast(0)
         val selectedLeagueId=availableLeagueIds.getOrNull(selectedIndex)
-        val filtered=loadedMatches.filter { selectedLeagueId==null || it.optInt("league_id",-1)==selectedLeagueId }
+        val filtered=loadedMatches.filter { selectedLeagueId==null || matchLeagueId(it)==selectedLeagueId }
         fun rounded(color:Int, stroke:Int=0)=android.graphics.drawable.GradientDrawable().apply {
             setColor(color); cornerRadius=18f*resources.displayMetrics.density
             if(stroke!=0) setStroke((1*resources.displayMetrics.density).toInt().coerceAtLeast(1),stroke)
