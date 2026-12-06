@@ -364,9 +364,10 @@ class MainActivity : Activity() {
             try {
                 val matches=ArrayList<JSONObject>()
                 if(liveOnly) {
-                    val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"\n                    val json=request(livePath,key)
+                    val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"
+                    val json=request(livePath,key)
                     val data=json.optJSONArray("data") ?: JSONArray()
-                    for(i in 0 until data.length()) data.optJSONObject(i)?.let { matches.add(it) }
+                    for(i in 0 until data.length()) {\n                        val item=data.optJSONObject(i) ?: continue\n                        if(sport=="basketball" || item.optString("status").equals("LIVE",true)) matches.add(item)\n                    }
                 } else {
                     var cursor:String?=null
                     var pageCount=0
