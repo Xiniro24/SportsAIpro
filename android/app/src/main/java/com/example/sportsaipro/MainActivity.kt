@@ -959,8 +959,18 @@ class MainActivity : Activity() {
                     } else detail.append("\nEventos: no disponibles o todavía no registrados por la API.\n")
                     detail.append("Goles esperados: proyección propia que prioriza medias recientes como local/visitante; NO son xG oficiales. Córners y tarjetas siguen siendo datos manuales.")
                     output.removeAllViews()
-                    output.addView(TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(12,12,12,12); setBackgroundColor(panel) })
-                    status.text="Datos recientes cargados. Pulsa ANALIZAR PARTIDO para calcular todos los mercados de fútbol."
+                    val detailCard=TextView(this).apply { text=detail.toString(); textSize=14f; setTextColor(Color.WHITE); setPadding(16,16,16,16); background=android.graphics.drawable.GradientDrawable().apply { setColor(panel); cornerRadius=18f*resources.displayMetrics.density; setStroke((1*resources.displayMetrics.density).toInt().coerceAtLeast(1),Color.rgb(43,61,83)) } }
+                    output.addView(detailCard)
+                    val analyzeButton=Button(this).apply {
+                        text="GENERAR ANÁLISIS COMPLETO"; isAllCaps=false; textSize=14f
+                        setTextColor(Color.rgb(8,22,25)); typeface=android.graphics.Typeface.DEFAULT_BOLD
+                        background=android.graphics.drawable.GradientDrawable().apply { setColor(green); cornerRadius=16f*resources.displayMetrics.density }
+                        setPadding(18,14,18,14)
+                        setOnClickListener { analyzeManual() }
+                    }
+                    val analyzeParams=LinearLayout.LayoutParams(-1,-2); analyzeParams.setMargins(0,12,0,8)
+                    output.addView(analyzeButton,analyzeParams)
+                    status.text="Ficha del encuentro cargada. Ya puedes generar el análisis completo de sus mercados."
                 }
             } catch(e:Exception) { runOnUiThread { status.text="No se pudo descargar la forma de los equipos: ${e.message}. Comprueba la clave API." } }
         }
