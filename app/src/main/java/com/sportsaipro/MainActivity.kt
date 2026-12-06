@@ -281,7 +281,7 @@ private fun MatchCard(match:MatchItem,apiKey:String,onClick:()->Unit) {
             if(live) Surface(color=Color(0xFF4A202A),shape=RoundedCornerShape(20.dp)) {
                 Text("●  EN DIRECTO  "+match.minute,color=Color(0xFFFF8791),fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(horizontal=10.dp,vertical=6.dp))
             } else {
-                Text(if(match.status=="Scheduled") match.kickoff.takeLast(5) else match.status.uppercase(),color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                Text(if(match.status=="Scheduled") match.kickoff.substringAfter(" ").take(5) else match.status.uppercase(),color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(16.dp))
