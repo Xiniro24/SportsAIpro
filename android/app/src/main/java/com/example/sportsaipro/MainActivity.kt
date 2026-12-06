@@ -118,7 +118,8 @@ class MainActivity : Activity() {
             setPadding(14,8,14,8); setBackgroundColor(panel)
             val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,4,0,8); layoutParams=p
         }
-        fun heading(value: String) { page.addView(label(value,19f,green)) }        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
+        fun heading(value: String) { page.addView(label(value,19f,green)) }
+        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
         page.addView(label("SPORTSAIPRO 4.3",29f,green))
         page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
@@ -356,7 +357,8 @@ class MainActivity : Activity() {
                         setOnClickListener {
                             if (learning.recordOutcome(predictionId, true, true)) {
                                 isEnabled = false
-                                status.text = "Acierto confirmado por el usuario."                                refreshLearningPanel()
+                                status.text = "Acierto confirmado por el usuario."
+                                refreshLearningPanel()
                             } else status.text = "Este pronóstico ya estaba resuelto."
                         }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -631,7 +633,8 @@ class MainActivity : Activity() {
                 }
                 if(any) used++
             } catch(_:Exception) { }
-        }        if(used==0) return HistoricalTeamStats("Estadísticas históricas detalladas: no disponibles en los últimos partidos consultados.\\n",null,null,null)
+        }
+        if(used==0) return HistoricalTeamStats("Estadísticas históricas detalladas: no disponibles en los últimos partidos consultados.\\n",null,null,null)
         val summary=fields.mapNotNull { (field,label) ->
             val n=counts[field] ?: 0
             if(n==0) null else "$label ${"%.1f".format(Locale.US,(totals[field] ?: 0.0)/n)}"
@@ -750,7 +753,8 @@ class MainActivity : Activity() {
                                 val pattern=if(decimals>0) "%."+decimals+"f" else "%.0f"
                                 detail.append(title+": "+String.format(Locale.US,pattern,h)+" - "+String.format(Locale.US,pattern,a)+"\\n")
                             }
-                        }                        statLine("Tiros totales","shots")
+                        }
+                        statLine("Tiros totales","shots")
                         statLine("Tiros a puerta","shots_on_target")
                         statLine("Tiros fuera","shots_off_target")
                         statLine("Faltas","fouls")
