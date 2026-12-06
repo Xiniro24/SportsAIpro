@@ -149,6 +149,17 @@ object MarketEngine {
         addCountMarkets("Córners", input.expectedCorners, listOf(5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5))
         addCountMarkets("Tarjetas totales (media manual)", input.expectedCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
         addCountMarkets("Tarjetas amarillas (media histórica API)", input.expectedYellowCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
+        // Team-level shot markets use each side's own historical sample.
+        // Do not split the combined total evenly: home and away rates are distinct.
+        addCountMarkets("Tiros local", input.expectedHomeShots,
+            listOf(3.5, 5.5, 7.5, 9.5, 11.5, 13.5, 15.5))
+        addCountMarkets("Tiros visitante", input.expectedAwayShots,
+            listOf(3.5, 5.5, 7.5, 9.5, 11.5, 13.5, 15.5))
+        addCountMarkets("Tiros a puerta local", input.expectedHomeShotsOnTarget,
+            listOf(0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
+        addCountMarkets("Tiros a puerta visitante", input.expectedAwayShotsOnTarget,
+            listOf(0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
+
         val totalShots = if (input.expectedHomeShots != null && input.expectedAwayShots != null)
             input.expectedHomeShots + input.expectedAwayShots else null
         val totalShotsOnTarget = if (input.expectedHomeShotsOnTarget != null && input.expectedAwayShotsOnTarget != null)
