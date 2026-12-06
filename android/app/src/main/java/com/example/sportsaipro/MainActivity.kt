@@ -178,7 +178,17 @@ class MainActivity : Activity() {
                             text=item.optString("league_name","Competición")+"\n"+item.optString("home_team","Local")+" "+item.optString("home_score","-")+" - "+item.optString("away_score","-")+" "+item.optString("away_team","Visitante")+"\nEstado: "+item.optString("status","No disponible")
                             textSize=16f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
                         }
-                        val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,10); card.layoutParams=p; output.addView(card)
+                        val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,10); card.layoutParams=p
+                        card.isClickable = true
+                        card.setOnClickListener {
+                            homeName.setText(item.optString("home_team","Local"))
+                            awayName.setText(item.optString("away_team","Visitante"))
+                            // Expected-goal inputs remain editable: without team statistics the app must not pretend
+                            // that generic defaults are match-specific data.
+                            status.text = "Partido seleccionado. Ajusta las medias esperadas con datos del encuentro y consulta sus mercados."
+                            analyzeManual()
+                        }
+                        output.addView(card)
                     }
                 }
             } catch(e:Exception) { runOnUiThread { status.text="Error SportAPI: "+(e.message ?: "conexión fallida") } }
