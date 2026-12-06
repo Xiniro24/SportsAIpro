@@ -103,194 +103,204 @@ class MainActivity : Activity() {
     }
 
     private fun screen() {
-        val scroll = ScrollView(this)
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22,24,22,28)
-            setBackgroundColor(bg)
+        val density = resources.displayMetrics.density
+        fun dp(v:Int)=(v*density).toInt()
+        fun rounded(color:Int, stroke:Int=0, radius:Float=20f)=android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius=dp(radius.toInt()).toFloat()
+            if(stroke!=0) setStroke(dp(1).coerceAtLeast(1),stroke)
+        }
+        val ink=Color.rgb(7,13,24)
+        val surface=Color.rgb(17,27,43)
+        val card=Color.rgb(24,37,57)
+        val muted=Color.rgb(157,174,193)
+        val lime=Color.rgb(173,255,36)
+        val mint=Color.rgb(61,220,151)
+        val scroll=ScrollView(this).apply { setBackgroundColor(ink); clipToPadding=false }
+        val page=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(18),dp(18),dp(18),dp(28))
+            setBackgroundColor(ink)
         }
         scroll.addView(page)
-        fun rounded(color: Int, stroke: Int = 0) = android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius=18f * resources.displayMetrics.density
-            if(stroke!=0) setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),stroke)
+        val anchors=linkedMapOf<String,TextView>()
+        fun label(value:String,size:Float=14f,color:Int=Color.WHITE,bold:Boolean=false)=TextView(this).apply {
+            text=value; textSize=size; setTextColor(color)
+            if(bold) typeface=android.graphics.Typeface.DEFAULT_BOLD
         }
-        fun label(value: String, size: Float = 15f, color: Int = Color.WHITE) =
-            TextView(this).apply { text=value; textSize=size; setTextColor(color); setPadding(0,8,0,8) }
-        fun field(hintText: String, value: String = "", numeric: Boolean = false) = EditText(this).apply {
-            hint=hintText; setText(value); textSize=15f; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(151,164,181))
-            setSingleLine(true); inputType=if(numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT
-            setPadding(16,12,16,12); background=rounded(panel,Color.rgb(48,66,91))
-            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,5,0,7); layoutParams=p
+        fun section(name:String) {
+            val t=label(name.uppercase(Locale.getDefault()),12f,mint,true)
+            t.letterSpacing=.10f; t.setPadding(dp(2),dp(20),dp(2),dp(9))
+            page.addView(t); anchors[name]=t
         }
-        val sectionAnchors=linkedMapOf<String,TextView>()
-        fun heading(value: String) {
-            val title=label(value.uppercase(Locale.getDefault()),14f,green)
-            title.setTypeface(null,android.graphics.Typeface.BOLD)
-            title.setPadding(14,14,14,14)
-            title.background=rounded(panel,Color.rgb(43,65,88))
-            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,18,0,8); title.layoutParams=p
-            page.addView(title)
-            sectionAnchors[value]=title
-        }
-        fun button(value: String, action: () -> Unit) {
-            val control=Button(this).apply {
-                text=value; isAllCaps=false; textSize=14f
-                setTextColor(Color.rgb(8,22,25)); typeface=android.graphics.Typeface.DEFAULT_BOLD
-                background=rounded(green)
-                setPadding(18,13,18,13)
-                setOnClickListener { action() }
+        fun actionButton(value:String, action:()->Unit, secondary:Boolean=false) {
+            val b=Button(this).apply {
+                text=value; isAllCaps=false; textSize=13f
+                typeface=android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(if(secondary) Color.WHITE else ink)
+                background=rounded(if(secondary) card else lime,if(secondary) Color.rgb(48,68,91) else 0,16f)
+                setPadding(dp(12),dp(8),dp(12),dp(8)); setOnClickListener { action() }
             }
-            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,5,0,7); control.layoutParams=p
-            page.addView(control)
+            val p=LinearLayout.LayoutParams(-1,dp(52)); p.setMargins(0,dp(5),0,dp(5))
+            page.addView(b,p)
+        }
+        fun field(hintText:String,value:String="",numeric:Boolean=false)=EditText(this).apply {
+            hint=hintText; setText(value); textSize=15f; setTextColor(Color.WHITE)
+            setHintTextColor(muted); setSingleLine(true)
+            inputType=if(numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT
+            setPadding(dp(14),dp(12),dp(14),dp(12)); background=rounded(card,Color.rgb(48,68,91),14f)
+            val p=LinearLayout.LayoutParams(-1,dp(50)); p.setMargins(0,dp(4),0,dp(7)); layoutParams=p
+        }
+        fun panel(title:String,subtitle:String,icon:String) {
+            val box=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; setPadding(dp(15),dp(14),dp(15),dp(14))
+                background=rounded(surface,Color.rgb(43,62,84),18f)
+            }
+            box.addView(label(icon+"  "+title,15f,lime,true))
+            box.addView(label(subtitle,11f,muted).apply { setPadding(0,dp(5),0,0) })
+            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,dp(5),0,dp(5)); page.addView(box,p)
         }
 
-        val brand=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(18,20,18,18)
-            background=rounded(Color.rgb(18,39,48),green)
+        // Branded dashboard header
+        val header=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(18))
+            background=rounded(Color.rgb(15,35,39),mint,22f)
         }
-        brand.addView(TextView(this).apply {
-            text="SPORTSAIPRO 5.0"; textSize=25f; typeface=android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(green); letterSpacing=0.06f
+        val brandRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
+        brandRow.addView(label("SPORTS",25f,Color.WHITE,true))
+        brandRow.addView(label("AI",25f,lime,true))
+        brandRow.addView(label("PRO",25f,mint,true))
+        brandRow.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
+        brandRow.addView(label("5.0",15f,mint,true))
+        header.addView(brandRow)
+        header.addView(label("CENTRO DE INTELIGENCIA FUTBOLÍSTICA",10f,muted,true).apply {
+            letterSpacing=.14f; setPadding(0,dp(5),0,0)
         })
-        brand.addView(TextView(this).apply {
-            text="CENTRO DE INTELIGENCIA FUTBOLÍSTICA"; textSize=10f; letterSpacing=0.12f
-            setTextColor(Color.rgb(190,207,218)); setPadding(0,6,0,0)
+        page.addView(header)
+        page.addView(label("El fútbol, analizado con datos.",22f,Color.WHITE,true).apply {
+            setPadding(dp(2),dp(19),0,dp(3))
         })
-        val brandParams=LinearLayout.LayoutParams(-1,-2); brandParams.setMargins(0,0,0,12)
-        page.addView(brand,brandParams)
-        page.addView(label("Análisis deportivo basado en datos · Probabilidades, tendencias y seguimiento",13f,Color.LTGRAY))
+        page.addView(label("Partidos, competiciones y análisis en un solo lugar.",13f,muted))
 
-        heading("CALENDARIO DE PARTIDOS")
-        page.addView(label("Elige el día que quieres consultar. Después podrás cargar los encuentros de esa fecha.",13f,Color.LTGRAY))
-        page.addView(label("DEPORTE",14f,Color.WHITE))
+        // Compact horizontal navigation, each destination scrolls to a real section.
+        val navItems=listOf(
+            "PARTIDOS" to "CALENDARIO DE PARTIDOS",
+            "ANÁLISIS" to "ANÁLISIS MANUAL",
+            "DIRECTO" to "PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL",
+            "IA" to "APRENDIZAJE DE LA IA",
+            "AJUSTES" to "CONECTOR SPORTSAPI"
+        )
+        val nav=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(dp(5),dp(5),dp(5),dp(5)); background=rounded(surface,Color.rgb(43,62,84),18f) }
+        navItems.forEach { (caption,target) ->
+            val chip=TextView(this).apply {
+                text=caption; gravity=android.view.Gravity.CENTER; textSize=10f
+                typeface=android.graphics.Typeface.DEFAULT_BOLD; setTextColor(lime)
+                setPadding(dp(12),dp(13),dp(12),dp(13)); background=rounded(card,0,14f)
+                setOnClickListener { anchors[target]?.let { v -> scroll.post { scroll.smoothScrollTo(0,v.top) } } }
+            }
+            val p=LinearLayout.LayoutParams(0,-2,1f); p.setMargins(dp(2),0,dp(2),0); nav.addView(chip,p)
+        }
+        page.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; addView(nav) },
+            LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16); bottomMargin=dp(4) })
+
+        // Match centre
+        section("CALENDARIO DE PARTIDOS")
+        panel("CENTRO DE PARTIDOS","Selecciona deporte, competición y fecha para consultar encuentros reales.","⚽")
+        page.addView(label("DEPORTE",11f,muted,true))
         sportSpinner=Spinner(this)
         sportSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Fútbol","Baloncesto"))
+        sportSpinner.background=rounded(card,Color.rgb(48,68,91),14f)
+        sportSpinner.setPadding(dp(10),dp(5),dp(10),dp(5))
         sportSpinner.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) {
                 if(loadedMatches.isNotEmpty()) {
                     loadedMatches=emptyList()
                     leagueSpinner.adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
-                    output.removeAllViews()
-                    status.text="Deporte cambiado. Pulsa CARGAR PARTIDOS DE LA FECHA."
+                    output.removeAllViews(); status.text="Deporte cambiado. Carga de nuevo los partidos."
                 }
             }
         }
-        page.addView(sportSpinner)
-        page.addView(label("LIGA / COMPETICIÓN",14f,Color.WHITE))
+        page.addView(sportSpinner,LinearLayout.LayoutParams(-1,dp(50)).apply { topMargin=dp(5); bottomMargin=dp(12) })
+        page.addView(label("LIGA / COMPETICIÓN",11f,muted,true))
         leagueSpinner=Spinner(this)
-        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las competiciones"))
+        leagueSpinner.background=rounded(card,Color.rgb(48,68,91),14f)
+        leagueSpinner.setPadding(dp(10),dp(5),dp(10),dp(5))
         leagueSpinner.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                if(loadedMatches.isNotEmpty()) {
-                    val sport=if(sportSpinner.selectedItemPosition == 1) "basketball" else "football"
-                    renderMatches(sport)
-                }
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) {
+                if(loadedMatches.isNotEmpty()) renderMatches(if(sportSpinner.selectedItemPosition==1) "basketball" else "football")
             }
         }
-        page.addView(leagueSpinner)
+        page.addView(leagueSpinner,LinearLayout.LayoutParams(-1,dp(50)).apply { topMargin=dp(5); bottomMargin=dp(12) })
         matchDate=field("Fecha YYYY-MM-DD",today())
         page.addView(matchDate)
-        button("ABRIR CALENDARIO Y ELEGIR FECHA") { chooseMatchDate() }
-        button("CARGAR PARTIDOS DE LA FECHA") { loadMatches(false) }
-        button("PARTIDOS EN DIRECTO · ACTIVAR ACTUALIZACIÓN AUTOMÁTICA") { startLiveAutoRefresh() }
-        button("DETENER ACTUALIZACIÓN AUTOMÁTICA") { stopLiveAutoRefresh() }
+        actionButton("ELEGIR FECHA EN EL CALENDARIO",{ chooseMatchDate() },true)
+        actionButton("BUSCAR PARTIDOS",{ loadMatches(false) })
+        val liveRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
+        val liveLabel=label("●  SEGUIMIENTO EN DIRECTO",11f,mint,true)
+        liveRow.addView(liveLabel,LinearLayout.LayoutParams(0,-2,1f))
+        page.addView(liveRow)
+        actionButton("ACTIVAR ACTUALIZACIÓN EN DIRECTO",{ startLiveAutoRefresh() },true)
+        actionButton("DETENER ACTUALIZACIÓN",{ stopLiveAutoRefresh() },true)
 
-        heading("ANÁLISIS MANUAL")
-        page.addView(label("Elige un partido del calendario para descargar la forma reciente de ambos equipos y calcular mercados con datos reales disponibles. El modo manual sigue disponible.",13f,Color.LTGRAY))
-        homeName=field("Equipo local","Equipo local")
-        awayName=field("Equipo visitante","Equipo visitante")
+        section("RESULTADOS Y ANÁLISIS")
+        status=label("Conecta SportsAPI para cargar el calendario. También puedes utilizar el análisis manual.",12f,Color.YELLOW)
+        status.setPadding(dp(13),dp(12),dp(13),dp(12)); status.background=rounded(surface,Color.rgb(48,68,91),14f)
+        page.addView(status)
+        output=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        page.addView(output)
+
+        // Manual analysis remains available, but is no longer the app's first impression.
+        section("ANÁLISIS MANUAL")
+        panel("MODELO DE PARTIDO","Introduce parámetros propios si no dispones de estadísticas de API.","◈")
+        homeName=field("Equipo local","Equipo local"); awayName=field("Equipo visitante","Equipo visitante")
         homeGoals=field("Goles esperados local (0–5)","1.5",true)
         awayGoals=field("Goles esperados visitante (0–5)","1.1",true)
         corners=field("Córners totales esperados (0–20)","9.5",true)
         cards=field("Tarjetas totales esperadas (0–12)","4.2",true)
-        page.addView(homeName); page.addView(awayName); page.addView(homeGoals); page.addView(awayGoals)
-        page.addView(corners); page.addView(cards)
-        button("ANALIZAR PARTIDO") { analyzeManual() }
+        listOf(homeName,awayName,homeGoals,awayGoals,corners,cards).forEach { page.addView(it) }
+        actionButton("CALCULAR ANÁLISIS",{ analyzeManual() })
 
-        heading("ANÁLISIS DE BALONCESTO")
-        page.addView(label("Módulo secundario en fase básica. Lo ampliaremos cuando el análisis de fútbol esté validado.",13f,Color.LTGRAY))
+        section("ANÁLISIS DE BALONCESTO")
+        page.addView(label("Módulo secundario en fase básica.",12f,muted))
         basketballHomePoints=field("Puntos esperados local","112",true)
         basketballAwayPoints=field("Puntos esperados visitante","108",true)
-        basketballHomeSd=field("Variabilidad local (desviación)","11.5",true)
-        basketballAwaySd=field("Variabilidad visitante (desviación)","11.5",true)
-        page.addView(basketballHomePoints); page.addView(basketballAwayPoints)
-        page.addView(basketballHomeSd); page.addView(basketballAwaySd)
-        button("ANALIZAR BALONCESTO") { analyzeBasketball() }
-        button("LIMPIAR RESULTADOS") { output.removeAllViews(); status.text="Introduce los datos y pulsa ANALIZAR PARTIDO." }
-        heading("RESULTADOS Y ANÁLISIS")
-        status=label("El modo manual está disponible sin API.",13f,Color.YELLOW)
-        status.setPadding(12,12,12,12); status.setBackgroundColor(panel); page.addView(status)
-        output=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; page.addView(output)
+        basketballHomeSd=field("Variabilidad local","11.5",true)
+        basketballAwaySd=field("Variabilidad visitante","11.5",true)
+        listOf(basketballHomePoints,basketballAwayPoints,basketballHomeSd,basketballAwaySd).forEach { page.addView(it) }
+        actionButton("ANALIZAR BALONCESTO",{ analyzeBasketball() },true)
+        actionButton("LIMPIAR RESULTADOS",{ output.removeAllViews(); status.text="Resultados limpiados." },true)
 
-        heading("APRENDIZAJE DE LA IA")
-        page.addView(label("SportsAIPro guarda cada pronóstico y aprende de los resultados que confirmes. No se marcará ningún acierto automáticamente sin verificar el resultado real.",13f,Color.LTGRAY))
-        learningPanel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        page.addView(learningPanel)
-        button("ACTUALIZAR ESTADÍSTICAS DE APRENDIZAJE") { refreshLearningPanel() }
+        section("APRENDIZAJE DE LA IA")
+        page.addView(label("Los pronósticos se registran y solo se consideran resueltos cuando confirmas el resultado.",12f,muted))
+        learningPanel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; page.addView(learningPanel)
+        actionButton("ACTUALIZAR ESTADÍSTICAS",{ refreshLearningPanel() },true)
         refreshLearningPanel()
 
-        heading("PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL")
-        page.addView(label("Registra el minuto, marcador y estadísticas actuales. No se consultan fuentes externas en este modo.",13f,Color.LTGRAY))
+        section("PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL")
+        page.addView(label("Registro manual de marcador y estadísticas. No sustituye a un proveedor de datos en vivo.",12f,muted))
         liveMinute=field("Minuto de partido (0–120)","0",true)
-        liveHomeScore=field("Goles actuales del local (0–20)","0",true)
-        liveAwayScore=field("Goles actuales del visitante (0–20)","0",true)
-        liveCorners=field("Córners acumulados (0–30)","0",true)
-        liveCards=field("Tarjetas acumuladas (0–20)","0",true)
-        page.addView(liveMinute); page.addView(liveHomeScore); page.addView(liveAwayScore)
-        page.addView(liveCorners); page.addView(liveCards)
-        button("REGISTRAR ESTADO DEL PARTIDO") { registerLiveManual() }
+        liveHomeScore=field("Goles actuales del local","0",true)
+        liveAwayScore=field("Goles actuales del visitante","0",true)
+        liveCorners=field("Córners acumulados","0",true)
+        liveCards=field("Tarjetas acumuladas","0",true)
+        listOf(liveMinute,liveHomeScore,liveAwayScore,liveCorners,liveCards).forEach { page.addView(it) }
+        actionButton("REGISTRAR ESTADO DEL PARTIDO",{ registerLiveManual() },true)
 
-        heading("CONECTOR SPORTSAPI (OPCIONAL)")
-        page.addView(label("Sin clave, la aplicación sigue funcionando en modo manual. SportsAPI proporciona el calendario y los resultados de fútbol y baloncesto.",13f,Color.LTGRAY))
+        section("CONECTOR SPORTSAPI")
+        page.addView(label("Guarda tu clave de API en el almacenamiento privado de la aplicación.",12f,muted))
         apiKey=field("Clave SportsAPI (sk_live_...)")
         apiKey.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         apiKey.setText(getPreferences(0).getString("sportapi_key","") ?: "")
         page.addView(apiKey)
-        button("GUARDAR CLAVE API") {
+        actionButton("GUARDAR CLAVE API",{
             val key=apiKey.text.toString().trim()
             if(key.isEmpty()) { getPreferences(0).edit().remove("sportapi_key").apply(); status.text="Modo manual activado. No se necesita API." }
             else if(!key.startsWith("sk_live_")) status.text="Formato de clave no reconocido. Revisa tu clave SportsAPI."
             else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
-        }
-        page.addView(label("Los partidos en directo requieren API y conexión. El modo manual no inventa marcadores ni estadísticas oficiales. Las probabilidades no garantizan resultados.",12f,Color.YELLOW))
-
-        val navItems=listOf(
-            "PARTIDOS" to "CALENDARIO DE PARTIDOS",
-            "ANÁLISIS" to "ANÁLISIS MANUAL",
-            "EN DIRECTO" to "PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL",
-            "IA" to "APRENDIZAJE DE LA IA",
-            "AJUSTES" to "CONECTOR SPORTSAPI (OPCIONAL)"
-        )
-        val navBar=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL
-            setPadding(6,6,6,6)
-            background=rounded(Color.rgb(17,29,44),Color.rgb(48,66,91))
-        }
-        navItems.forEach { (caption,target) ->
-            val item=TextView(this).apply {
-                text=caption; textSize=11f; typeface=android.graphics.Typeface.DEFAULT_BOLD
-                gravity=android.view.Gravity.CENTER
-                setTextColor(green); setPadding(12,13,12,13)
-                background=rounded(panel)
-                setOnClickListener {
-                    sectionAnchors[target]?.let { section ->
-                        scroll.post { scroll.smoothScrollTo(0,section.top.coerceAtLeast(0)) }
-                    }
-                }
-            }
-            val p=LinearLayout.LayoutParams(0,-2,1f); p.setMargins(3,0,3,0)
-            navBar.addView(item,p)
-        }
-        val navScroll=HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled=false
-            addView(navBar)
-        }
-        val navParams=LinearLayout.LayoutParams(-1,-2); navParams.setMargins(0,12,0,8)
-        page.addView(navScroll,2,navParams)
+        })
+        page.addView(label("Las probabilidades son estimaciones, no garantías. Los datos oficiales dependen de la respuesta y cobertura de SportsAPI.",11f,Color.YELLOW).apply { setPadding(0,dp(12),0,0) })
         setContentView(scroll)
     }
 
