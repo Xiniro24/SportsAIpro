@@ -35,13 +35,31 @@ class LearningEngine(context: Context) {
         timestamp: Long = System.currentTimeMillis()
     ): String {
         require(probability in 0.0..1.0) { "Probability must be between 0 and 1" }
-        val id = UUID.randomUUID().toString()
         synchronized(lock) {
             val rows = readRows()
+            val marketKey = market.trim().lowercase()
+            // Re-analysis of the same pending selection within six hours updates
+            // that forecast instead of inflating the learning sample.
+            for (i in rows.length() - 1 downTo 0) {
+                val row = rows.optJSONObject(i) ?: continue
+                if (row.optString("matchId") == matchId &&
+                    row.optString("market") == marketKey &&
+                    row.optString("selection") == selection &&
+                    !row.optBoolean("settled") &&
+                    abs(timestamp - row.optLong("timestamp")) <= 6 * 60 * 60 * 1000L
+                ) {
+                    row.put("probability", probability)
+                    row.put("source", source)
+                    row.put("timestamp", timestamp)
+                    saveRows(rows)
+                    return row.optString("id")
+                }
+            }
+            val id = UUID.randomUUID().toString()
             rows.put(JSONObject().apply {
                 put("id", id)
                 put("matchId", matchId)
-                put("market", market.trim().lowercase())
+                put("market", marketKey)
                 put("selection", selection)
                 put("probability", probability)
                 put("source", source)
@@ -49,8 +67,8 @@ class LearningEngine(context: Context) {
                 put("settled", false)
             })
             saveRows(rows)
+            return id
         }
-        return id
     }
 
     /** Attach a verified result to a previously saved forecast. */
