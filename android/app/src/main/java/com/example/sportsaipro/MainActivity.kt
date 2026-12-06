@@ -423,7 +423,7 @@ class MainActivity : Activity() {
                 val awayScore=scoreText(item.opt("awayScore"))
                 val state=item.optJSONObject("status")?.optString("description")
                     ?: item.optString("status","No disponible")
-                val startTime=item.optString("startTime","")
+                val startTime=item.optString("start",item.optString("datetime",""))
                 val card=TextView(this).apply {
                     text="$home $homeScore - $awayScore $away\\n$startTime · $state"
                     textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
