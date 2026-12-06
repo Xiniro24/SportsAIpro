@@ -237,6 +237,8 @@ fun SportsAIProApp() {
                                             .put("home",JSONObject().put("shots",14).put("shots_on_target",6).put("total_passes",480).put("pass_accuracy",87).put("fouls",11).put("tackles",16).put("saves",2).put("yellow_cards",2))
                                             .put("away",JSONObject().put("shots",9).put("shots_on_target",3).put("total_passes",390).put("pass_accuracy",82).put("fouls",15).put("tackles",19).put("saves",4).put("yellow_cards",3)))
                                         h2h=JSONArray()
+                                        homeTeamData=demoTeamHistory(0,true)
+                                        awayTeamData=demoTeamHistory(0,false)
                                     } else scope.launch {
                                         try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} }
                                         catch(e:Exception) { error=friendlyError(e) }
@@ -565,3 +567,18 @@ private fun demoFixtures(): List<MatchItem> = listOf(
     MatchItem(9005,104,"Bundesliga · Alemania",0,0,"Bayern","Dortmund","2","1","LIVE","67'","16:30"),
     MatchItem(9006,105,"Ligue 1 · Francia",0,0,"PSG","Marseille","–","–","Scheduled","","21:00")
 )
+
+
+private fun demoTeamHistory(teamId:Int,isHome:Boolean):JSONObject {
+    val scores=listOf(2 to 1,1 to 1,3 to 0,0 to 1,2 to 0,1 to 2)
+    val rows=JSONArray()
+    scores.forEachIndexed { index, score ->
+        rows.put(JSONObject()
+            .put("status","FT")
+            .put("home_id",if(isHome) teamId else 99)
+            .put("away_id",if(isHome) 99 else teamId)
+            .put("home_score",score.first)
+            .put("away_score",score.second))
+    }
+    return JSONObject().put("matches",rows)
+}
