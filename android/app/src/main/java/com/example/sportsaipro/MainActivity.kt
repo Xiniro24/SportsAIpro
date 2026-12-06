@@ -36,7 +36,7 @@ class MainActivity : Activity() {
         }
     }
     private lateinit var apiKey: EditText
-    private lateinit var matchDate: EditText
+    private lateinit var apiKey: EditText // Compatibilidad interna; ya no se solicita ni se utiliza para cargar el calendario.\n    private lateinit var matchDate: EditText
     private lateinit var sportSpinner: Spinner
     private lateinit var leagueSpinner: Spinner
     private var loadedMatches: List<JSONObject> = emptyList()
