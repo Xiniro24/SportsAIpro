@@ -30,6 +30,11 @@ class MainActivity : Activity() {
     private lateinit var awayGoals: EditText
     private lateinit var corners: EditText
     private lateinit var cards: EditText
+    private lateinit var liveMinute: EditText
+    private lateinit var liveHomeScore: EditText
+    private lateinit var liveAwayScore: EditText
+    private lateinit var liveCorners: EditText
+    private lateinit var liveCards: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +79,17 @@ class MainActivity : Activity() {
         status.setPadding(12,12,12,12); status.setBackgroundColor(panel); page.addView(status)
         output=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; page.addView(output)
 
+        heading("PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL")
+        page.addView(label("Registra el minuto, marcador y estadísticas actuales. No se consultan fuentes externas en este modo.",13f,Color.LTGRAY))
+        liveMinute=field("Minuto de partido (0–120)","0",true)
+        liveHomeScore=field("Goles actuales del local (0–20)","0",true)
+        liveAwayScore=field("Goles actuales del visitante (0–20)","0",true)
+        liveCorners=field("Córners acumulados (0–30)","0",true)
+        liveCards=field("Tarjetas acumuladas (0–20)","0",true)
+        page.addView(liveMinute); page.addView(liveHomeScore); page.addView(liveAwayScore)
+        page.addView(liveCorners); page.addView(liveCards)
+        button("REGISTRAR ESTADO DEL PARTIDO") { registerLiveManual() }
+
         heading("CONECTOR SPORTAPI (OPCIONAL)")
         page.addView(label("Sin clave, la aplicación sigue funcionando en modo manual. SportAPI solo se usa cuando guardas una clave y solicitas partidos.",13f,Color.LTGRAY))
         apiKey=field("Clave SportAPI (opcional)")
@@ -98,6 +114,22 @@ class MainActivity : Activity() {
     private fun poisson(lambda:Double):DoubleArray { val p=DoubleArray(11); p[0]=exp(-lambda); for(i in 1 until p.size) p[i]=p[i-1]*lambda/i; return p }
     private fun over(mean:Double,line:Int):Double { val p=poisson(mean); var under=0.0; for(i in 0 until line) under+=p[i]; return (1.0-under).coerceIn(0.0,1.0) }
     private fun pct(v:Double)=String.format(Locale.getDefault(),"%.1f%%",v*100.0)
+
+    private fun registerLiveManual() {
+        try {
+            val minute=parse(liveMinute,0.0,120.0).toInt()
+            val home=parse(liveHomeScore,0.0,20.0).toInt()
+            val away=parse(liveAwayScore,0.0,20.0).toInt()
+            val cornerCount=parse(liveCorners,0.0,30.0).toInt()
+            val cardCount=parse(liveCards,0.0,20.0).toInt()
+            val report="REGISTRO MANUAL · EN DIRECTO\\nMinuto: "+minute+"\\nMarcador: "+home+" - "+away+"\\nCórners acumulados: "+cornerCount+"\\nTarjetas acumuladas: "+cardCount+"\\n\\nEste registro refleja únicamente los datos introducidos. No genera probabilidades en vivo sin un modelo temporal y datos adicionales."
+            output.removeAllViews()
+            output.addView(TextView(this).apply { text=report; textSize=16f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel) })
+            status.text="Estado del partido registrado manualmente."
+        } catch (_:Exception) {
+            status.text="Revisa los límites: minuto 0–120, goles 0–20, córners 0–30 y tarjetas 0–20."
+        }
+    }
 
     private fun analyzeManual() {
         try {
