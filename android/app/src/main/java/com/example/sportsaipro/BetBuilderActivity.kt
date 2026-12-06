@@ -21,7 +21,8 @@ class BetBuilderActivity : Activity() {
     private data class LegRow(
         val match: EditText,
         val market: EditText,
-        val probability: EditText,
+        val selection: EditText,
+        val odds: EditText,
         val container: LinearLayout
     )
 
@@ -38,24 +39,17 @@ class BetBuilderActivity : Activity() {
                 text = value; textSize = size; setTextColor(color)
                 if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
-        fun field(hint: String, value: String, numeric: Boolean = false) = EditText(this).apply {
-            this.hint = hint; setText(value); textSize = 14f
-            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-            inputType = if (numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                else InputType.TYPE_CLASS_TEXT
-            setSingleLine(true); setPadding(dp(12), dp(9), dp(12), dp(9)); background = rounded(panel)
-        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(17), dp(18), dp(17), dp(24))
             setBackgroundColor(ink)
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(ink); addView(root) }
         root.addView(text("SPORTS AI PRO  /  BET BUILDER", 12f, mint, true))
-        root.addView(text("Constructor de apuestas", 25f, Color.WHITE, true).apply {
+        root.addView(text("Constructor de combinadas", 25f, Color.WHITE, true).apply {
             setPadding(0, dp(8), 0, dp(4))
         })
-        root.addView(text("Añade tantas selecciones como quieras, incluso de varios partidos.", 13f, Color.LTGRAY))
-        root.addView(text("SELECCIONES", 12f, mint, true).apply { setPadding(0, dp(20), 0, dp(8)) })
+        root.addView(text("Introduce tus pronósticos y cuotas. No necesitas introducir probabilidades.", 13f, Color.LTGRAY))
+        root.addView(text("TUS SELECCIONES", 12f, mint, true).apply { setPadding(0, dp(20), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
         val add = Button(this).apply {
@@ -65,17 +59,17 @@ class BetBuilderActivity : Activity() {
         }
         root.addView(add, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) })
         val analyze = Button(this).apply {
-            text = "ANALIZAR COMBINADA"; isAllCaps = false
+            text = "ANALIZAR COMBINADA CON IA"; isAllCaps = false
             setTextColor(ink); setBackgroundColor(mint)
             setOnClickListener { analyze() }
         }
         root.addView(analyze, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(9) })
-        result = text("Añade selecciones y pulsa ANALIZAR COMBINADA.", 14f, Color.WHITE)
+        result = text("Añade tus selecciones. Aquí aparecerá el informe de análisis.", 14f, Color.WHITE)
         result.setPadding(dp(14), dp(14), dp(14), dp(14))
         result.background = rounded(panel)
         root.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         root.addView(text(
-            "Nota: las probabilidades individuales solo permiten calcular un intervalo matemático y una referencia bajo independencia. Para una probabilidad conjunta precisa hacen falta datos históricos conjuntos y calibrados; no se inventa una cifra exacta.",
+            "El constructor es independiente del análisis de partidos. La conexión con un motor de IA real es necesaria para emitir probabilidades propias; esta versión no inventará un porcentaje ni presentará una regla matemática como inteligencia artificial.",
             11f, Color.YELLOW
         ).apply { setPadding(dp(3), dp(12), dp(3), 0) })
         addLeg()
@@ -85,8 +79,8 @@ class BetBuilderActivity : Activity() {
     private fun addLeg() {
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
-        fun field(hint: String, value: String, numeric: Boolean = false) = EditText(this).apply {
-            this.hint = hint; setText(value); textSize = 14f
+        fun field(hint: String, numeric: Boolean = false) = EditText(this).apply {
+            this.hint = hint; textSize = 14f
             setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
             inputType = if (numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT
             setSingleLine(true); setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -96,13 +90,15 @@ class BetBuilderActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12))
             background = GradientDrawable().apply { setColor(Color.rgb(17,27,43)); cornerRadius = dp(16).toFloat() }
         }
-        val match = field("Partido (ej. Equipo A - Equipo B)", "", false)
-        val market = field("Mercado y selección (ej. Más de 1,5 goles)", "", false)
-        val probability = field("Probabilidad estimada (%)", "70", true)
+        val match = field("Partido (ej. Equipo A - Equipo B)")
+        val market = field("Mercado (ej. Total de goles)")
+        val selection = field("Pronóstico (ej. Más de 2,5 goles)")
+        val odds = field("Cuota decimal (ej. 1,65)", true)
         card.addView(match)
         card.addView(market, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+        card.addView(selection, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bottom.addView(probability, LinearLayout.LayoutParams(0, dp(46), 1f))
+        bottom.addView(odds, LinearLayout.LayoutParams(0, dp(46), 1f))
         val remove = Button(this).apply {
             text = "Quitar"; isAllCaps = false
             setOnClickListener {
@@ -113,27 +109,39 @@ class BetBuilderActivity : Activity() {
         bottom.addView(remove, LinearLayout.LayoutParams(dp(95), dp(46)).apply { leftMargin = dp(7) })
         card.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
-        rows.add(LegRow(match, market, probability, card))
+        rows.add(LegRow(match, market, selection, odds, card))
     }
 
     private fun analyze() {
         try {
+            require(rows.isNotEmpty()) { "Añade al menos una selección." }
             val legs = rows.map { row ->
                 val match = row.match.text.toString().trim()
                 val market = row.market.text.toString().trim()
-                require(match.isNotEmpty() && market.isNotEmpty()) { "Completa partido y mercado en cada selección." }
-                val percentage = row.probability.text.toString().trim().replace(",", ".").toDouble()
-                require(percentage in 0.0..100.0) { "Las probabilidades deben estar entre 0 y 100." }
-                BetLeg(matchId = match.lowercase(Locale.ROOT), market = market, selection = market, probability = percentage / 100.0)
+                val selection = row.selection.text.toString().trim()
+                val odds = row.odds.text.toString().trim().replace(",", ".").toDouble()
+                require(match.isNotEmpty() && market.isNotEmpty() && selection.isNotEmpty()) {
+                    "Completa partido, mercado y pronóstico en cada selección."
+                }
+                require(odds > 1.0 && odds.isFinite()) { "Introduce cuotas decimales superiores a 1,00." }
+                Triple(match, "$market: $selection", odds)
             }
-            val estimate = BetBuilderEngine.estimate(legs)
-            fun pct(value: Double) = String.format(Locale.getDefault(), "%.1f%%", value * 100.0)
-            result.text = "ANÁLISIS DE LA COMBINADA\n\n" +
-                "Selecciones: ${estimate.legs}\n" +
-                "Referencia si fueran independientes: ${pct(estimate.independenceReference)}\n" +
-                "Límite inferior matemático: ${pct(estimate.minimumPossible)}\n" +
-                "Límite superior matemático: ${pct(estimate.maximumPossible)}\n" +
-                "Pares del mismo partido: ${estimate.sameMatchPairs}\n\n" + estimate.warning
+            val combinedOdds = legs.fold(1.0) { acc, leg -> acc * leg.third }
+            val implied = 1.0 / combinedOdds * 100.0
+            val duplicateMatches = legs.groupBy { it.first.lowercase(Locale.ROOT) }.filterValues { it.size > 1 }
+            val sameMatchCount = duplicateMatches.values.sumOf { it.size * (it.size - 1) / 2 }
+            val report = StringBuilder()
+            report.append("RESUMEN DE TU COMBINADA\n\n")
+            report.append("Selecciones: ${legs.size}\n")
+            report.append("Cuota combinada orientativa: ${String.format(Locale.getDefault(), "%.2f", combinedOdds)}\n")
+            report.append("Probabilidad implícita de la cuota: ${String.format(Locale.getDefault(), "%.2f", implied)}%\n\n")
+            report.append("REVISIÓN PREVIA\n")
+            report.append("• Partidos con varias selecciones: ${duplicateMatches.size}\n")
+            if (sameMatchCount > 0) report.append("• Atención: hay ${sameMatchCount} pares de selecciones del mismo partido; pueden depender unas de otras.\n")
+            if (legs.size >= 6) report.append("• Combinada larga: cada selección adicional aumenta la dificultad de acertar todas.\n")
+            report.append("\nINFORME DE IA\n")
+            report.append("El análisis predictivo de IA todavía no está conectado a este constructor. No sería honesto inventar una probabilidad de acierto ni llamar IA a un cálculo de cuotas. El constructor ya admite selecciones independientes del módulo de partidos; el siguiente paso es conectar el motor de análisis para evaluar los mercados, correlaciones y riesgos de toda la combinada.")
+            result.text = report.toString()
         } catch (e: Exception) {
             result.text = e.message ?: "Revisa las selecciones introducidas."
         }
