@@ -18,7 +18,10 @@ object OpenMatchdayRepository {
         League(2,"Inglaterra · Premier League","ENG_1_premier-league"),
         League(3,"Alemania · Bundesliga","GER_1_bundesliga"),
         League(4,"Italia · Serie A","ITA_1_serie-a"),
-        League(5,"Francia · Ligue 1","FRA_1_ligue-1")
+        League(5,"Francia · Ligue 1","FRA_1_ligue-1"),
+        League(6,"Argentina · Liga Profesional","ARG_1_liga-profesional"),
+        League(7,"Brasil · Brasileirão Série A","BRA_1_serie-a"),
+        League(8,"Estados Unidos · MLS","USA_1_mls")
     )
     private const val BASE="https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data"
 
