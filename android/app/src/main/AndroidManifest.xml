@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:theme="@android:style/Theme.Material.NoActionBar"
-        android:label="SportsAIPro 6.0"
+        android:label="SportsAIPro 6.1"
         android:allowBackup="false">
         <activity android:name=".BetBuilderActivity" android:exported="false"/><activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
