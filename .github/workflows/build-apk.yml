@@ -1,4 +1,4 @@
-name: Build SportsAIPro APK
+name: Build SportsAIPro 4.0 APK
 on:
   workflow_dispatch:
   push:
