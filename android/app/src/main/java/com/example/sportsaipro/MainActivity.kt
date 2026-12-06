@@ -460,6 +460,14 @@ class MainActivity : Activity() {
                 val awayRows=awayJson.optJSONArray("matches") ?: awayJson.optJSONArray("results") ?: JSONArray()
                 val homeForm=teamForm(homeRows,homeId)
                 val awayForm=teamForm(awayRows,awayId)
+                var h2hRows=JSONArray()
+                try {
+                    val h2hJson=request("/fixtures/h2h/$homeId/$awayId",key)
+                    h2hRows=h2hJson.optJSONArray("data")
+                        ?: h2hJson.optJSONObject("data")?.optJSONArray("matches")
+                        ?: h2hJson.optJSONArray("matches") ?: JSONArray()
+                } catch(_:Exception) { }
+                val h2hForm=teamForm(h2hRows,homeId)
                 var matchStats:JSONObject?=null
                 if(fixtureId>0) {
                     try {
@@ -477,7 +485,11 @@ class MainActivity : Activity() {
                     val detail=StringBuilder()
                     detail.append("FORMA RECIENTE · DATOS DE API\\n")
                     detail.append("$home: ${homeForm.matches} partidos · ${"%.2f".format(homeForm.goalsFor)} goles a favor/partido · ${"%.2f".format(homeForm.goalsAgainst)} en contra · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
+                    detail.append("En casa (muestra reciente): ${homeForm.homeMatches} partidos · ${"%.2f".format(homeForm.homeGoalsFor)} GF/partido · ${"%.2f".format(homeForm.homeGoalsAgainst)} GC/partido\\n")
                     detail.append("$away: ${awayForm.matches} partidos · ${"%.2f".format(awayForm.goalsFor)} goles a favor/partido · ${"%.2f".format(awayForm.goalsAgainst)} en contra · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
+                    detail.append("Fuera de casa (muestra reciente): ${awayForm.awayMatches} partidos · ${"%.2f".format(awayForm.awayGoalsFor)} GF/partido · ${"%.2f".format(awayForm.awayGoalsAgainst)} GC/partido\\n")
+                    if(h2hForm.matches>0) detail.append("Enfrentamientos directos: ${h2hForm.matches} partidos · ${h2hForm.goalsFor} goles/partido del local · ${h2hForm.goalsAgainst} del visitante\\n")
+                    else detail.append("Enfrentamientos directos: sin datos disponibles en la API.\\n")
                     val hs=matchStats?.optJSONObject("home"); val as_=matchStats?.optJSONObject("away")
                     if(hs!=null && as_!=null) {
                         val shots=(hs.optDouble("shots",-1.0)+as_.optDouble("shots",-1.0))
@@ -495,23 +507,37 @@ class MainActivity : Activity() {
         }
     }
 
-    private data class TeamForm(val matches:Int,val goalsFor:Double,val goalsAgainst:Double,val wins:Int,val draws:Int,val losses:Int)
+    private data class TeamForm(
+        val matches:Int,val goalsFor:Double,val goalsAgainst:Double,
+        val wins:Int,val draws:Int,val losses:Int,
+        val homeMatches:Int,val homeGoalsFor:Double,val homeGoalsAgainst:Double,
+        val awayMatches:Int,val awayGoalsFor:Double,val awayGoalsAgainst:Double
+    )
     private fun teamForm(rows:JSONArray,teamId:Int):TeamForm {
         var count=0; var gf=0.0; var ga=0.0; var wins=0; var draws=0; var losses=0
+        var homeCount=0; var homeGf=0.0; var homeGa=0.0
+        var awayCount=0; var awayGf=0.0; var awayGa=0.0
         for(i in 0 until rows.length()) {
             val row=rows.optJSONObject(i) ?: continue
-            if(!row.optString("status","FT").equals("FT",true)) continue
+            if(!row.optString("status","").equals("FT",true)) continue
             val hs=row.optInt("home_score",-1); val ascore=row.optInt("away_score",-1)
             if(hs<0 || ascore<0) continue
             val isHome=row.optInt("home_id",-1)==teamId
             val isAway=row.optInt("away_id",-1)==teamId
             if(!isHome && !isAway) continue
-            val scored=if(isHome) hs else ascore; val conceded=if(isHome) ascore else hs
+            val scored=if(isHome) hs else ascore
+            val conceded=if(isHome) ascore else hs
             count++; gf+=scored; ga+=conceded
             when { scored>conceded -> wins++; scored==conceded -> draws++; else -> losses++ }
+            if(isHome) { homeCount++; homeGf+=scored; homeGa+=conceded }
+            if(isAway) { awayCount++; awayGf+=scored; awayGa+=conceded }
             if(count>=10) break
         }
-        return TeamForm(count,if(count>0) gf/count else 0.0,if(count>0) ga/count else 0.0,wins,draws,losses)
+        return TeamForm(
+            count,if(count>0) gf/count else 0.0,if(count>0) ga/count else 0.0,wins,draws,losses,
+            homeCount,if(homeCount>0) homeGf/homeCount else 0.0,if(homeCount>0) homeGa/homeCount else 0.0,
+            awayCount,if(awayCount>0) awayGf/awayCount else 0.0,if(awayCount>0) awayGa/awayCount else 0.0
+        )
     }
     private fun request(path:String,key:String):JSONObject {
         var connection:HttpURLConnection?=null
