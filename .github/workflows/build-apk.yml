@@ -1,10 +1,10 @@
-name: Build SportsAIPro 4.3 APK
+name: Build SportsAIPro 5.0 APK
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-      - sportsaipro-4.3
+      - sportsaipro-5.0
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,7 +27,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SportsAIPro-4.3-APK
+          name: SportsAIPro-5.0-APK
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
