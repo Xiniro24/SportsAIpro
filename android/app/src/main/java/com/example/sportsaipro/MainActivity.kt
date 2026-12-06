@@ -529,6 +529,50 @@ class MainActivity : Activity() {
         }
     }
 
+    // Media de estadísticas oficiales de hasta dos partidos finalizados recientes.
+    // Las respuestas se cachean y nunca se usa el partido objetivo.
+    private fun historicalTeamStats(rows:JSONArray,teamId:Int,key:String):String {
+        val recent=ArrayList<JSONObject>()
+        for(i in 0 until rows.length()) {
+            val row=rows.optJSONObject(i) ?: continue
+            if(!row.optString("status","").equals("FT",true)) continue
+            if(row.optInt("home_id",-1)!=teamId && row.optInt("away_id",-1)!=teamId) continue
+            if(row.optLong("id",0L)>0L) recent.add(row)
+            if(recent.size>=2) break
+        }
+        if(recent.isEmpty()) return "Estadísticas históricas: sin partidos recientes identificables.\\n"
+        val fields=listOf("shots" to "tiros","shots_on_target" to "tiros a puerta","fouls" to "faltas","yellow_cards" to "amarillas")
+        val totals=fields.associate { it.first to 0.0 }.toMutableMap()
+        val counts=fields.associate { it.first to 0 }.toMutableMap()
+        var used=0
+        recent.forEach { fixture ->
+            try {
+                val id=fixture.optLong("id",0L)
+                val response=cachedHistoricalRequest("/fixtures/$id/stats",key)
+                if(!response.optBoolean("available",false)) return@forEach
+                val data=response.optJSONObject("data") ?: return@forEach
+                val side=if(fixture.optInt("home_id",-1)==teamId) "home" else "away"
+                val teamStats=data.optJSONObject(side) ?: return@forEach
+                var any=false
+                fields.forEach { (field,_) ->
+                    val value=teamStats.optDouble(field,Double.NaN)
+                    if(value.isFinite()) {
+                        totals[field]=(totals[field] ?: 0.0)+value
+                        counts[field]=(counts[field] ?: 0)+1
+                        any=true
+                    }
+                }
+                if(any) used++
+            } catch(_:Exception) { }
+        }
+        if(used==0) return "Estadísticas históricas detalladas: no disponibles en los últimos partidos consultados.\\n"
+        val summary=fields.mapNotNull { (field,label) ->
+            val n=counts[field] ?: 0
+            if(n==0) null else "$label ${"%.1f".format(Locale.US,(totals[field] ?: 0.0)/n)}"
+        }.joinToString(" · ")
+        return "Media por partido en $used encuentros recientes (API): $summary\\n"
+    }
+
     private fun loadFootballTeamForm(home:String, away:String, homeId:Int, awayId:Int, fixtureId:Long) {
         val key=apiKey.text.toString().trim()
         status.text="Descargando últimos resultados y estadísticas de $home y $away..."
@@ -540,6 +584,8 @@ class MainActivity : Activity() {
                 val awayRows=awayJson.optJSONArray("matches") ?: awayJson.optJSONArray("results") ?: JSONArray()
                 val homeForm=teamForm(homeRows,homeId)
                 val awayForm=teamForm(awayRows,awayId)
+                val homeHistoricalStats=historicalTeamStats(homeRows,homeId,key)
+                val awayHistoricalStats=historicalTeamStats(awayRows,awayId,key)
                 var h2hRows=JSONArray()
                 try {
                     val h2hJson=cachedHistoricalRequest("/fixtures/h2h/$homeId/$awayId",key)
@@ -576,6 +622,8 @@ class MainActivity : Activity() {
                     detail.append("En casa (muestra reciente): ${homeForm.homeMatches} partidos · ${"%.2f".format(homeForm.homeGoalsFor)} GF/partido · ${"%.2f".format(homeForm.homeGoalsAgainst)} GC/partido\\n")
                     detail.append("$away: ${awayForm.matches} partidos · forma ${awayForm.recentForm} · ${"%.2f".format(awayForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(awayForm.goalsFor)} goles a favor/partido · ${"%.2f".format(awayForm.goalsAgainst)} en contra · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
                     detail.append("Fuera de casa (muestra reciente): ${awayForm.awayMatches} partidos · ${"%.2f".format(awayForm.awayGoalsFor)} GF/partido · ${"%.2f".format(awayForm.awayGoalsAgainst)} GC/partido\\n")
+                    detail.append(homeHistoricalStats)
+                    detail.append(awayHistoricalStats)
                     if(h2hForm.matches>0) detail.append("Enfrentamientos directos (desde la perspectiva del equipo local seleccionado): ${h2hForm.matches} partidos · ${"%.2f".format(h2hForm.goalsFor)} goles a favor/partido · ${"%.2f".format(h2hForm.goalsAgainst)} en contra/partido\\n")
                     else detail.append("Enfrentamientos directos: sin datos disponibles en la API.\\n")
                     val hs=matchStats?.optJSONObject("home"); val as_=matchStats?.optJSONObject("away")
