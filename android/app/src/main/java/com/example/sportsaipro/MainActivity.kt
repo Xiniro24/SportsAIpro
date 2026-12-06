@@ -397,7 +397,24 @@ class MainActivity : Activity() {
     }
 
     private fun matchLeague(item:JSONObject):String {
-        return item.optJSONObject("league")?.optString("name","Competición") ?: item.optString("league_name","Competición")
+        val nested=item.optJSONObject("league")?.optString("name","")
+        return nested?.takeIf { it.isNotBlank() }
+            ?: item.optString("league_name","Competición").ifBlank { "Competición" }
+    }
+
+    private fun matchTeamName(item:JSONObject, side:String):String {
+        val direct=item.optString(if(side=="home") "home_team" else "away_team","")
+        if(direct.isNotBlank() && direct!="null") return direct
+        val nested=item.optJSONObject(side)?.optString("name","")
+        return nested?.takeIf { it.isNotBlank() } ?: if(side=="home") "Local" else "Visitante"
+    }
+
+    private fun matchScore(item:JSONObject, side:String):String {
+        val key=if(side=="home") "home_score" else "away_score"
+        val direct=item.opt(key)
+        if(direct!=null && direct!=JSONObject.NULL) return scoreText(direct)
+        val legacy=item.opt(if(side=="home") "homeScore" else "awayScore")
+        return scoreText(legacy)
     }
 
     private fun scoreText(value:Any?):String {
@@ -417,13 +434,14 @@ class MainActivity : Activity() {
         filtered.groupBy { matchLeague(it) }.toSortedMap().forEach { (league,items) ->
             output.addView(TextView(this).apply { text=league.uppercase(Locale.getDefault())+" · "+items.size+" partidos"; textSize=17f; setTextColor(green); setPadding(8,14,8,8) })
             items.forEach { item ->
-                val home=item.optJSONObject("home")?.optString("name","Local") ?: "Por determinar"
-                val away=item.optJSONObject("away")?.optString("name","Visitante") ?: "Por determinar"
-                val homeScore=scoreText(item.opt("homeScore"))
-                val awayScore=scoreText(item.opt("awayScore"))
+                val home=matchTeamName(item,"home")
+                val away=matchTeamName(item,"away")
+                val homeScore=matchScore(item,"home")
+                val awayScore=matchScore(item,"away")
                 val state=item.optJSONObject("status")?.optString("description")
                     ?: item.optString("status","No disponible")
-                val startTime=item.optString("datetime",item.optString("start",""))
+                val startTime=item.optString("datetime",
+                    item.optString("kickoff_utc",item.optString("start","")))
                 val card=TextView(this).apply {
                     text="$home $homeScore - $awayScore $away\\n$startTime · $state"
                     textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
