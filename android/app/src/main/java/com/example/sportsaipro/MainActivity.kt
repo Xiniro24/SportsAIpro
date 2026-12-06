@@ -804,7 +804,8 @@ class MainActivity : Activity() {
                                 val shirt=entry.optString("shirtNumber",player.optString("jerseyNumber",""))
                                 names.add((if(shirt.isNotBlank()) "$shirt. " else "")+name)
                             }
-                            out.append((if(side=="home") home else away)+" · "+team.optString("formation","formación no disponible")+": "+if(names.isEmpty()) "No disponible" else names.joinToString(", ")+"\n")
+                            val lineupNames=if(names.isEmpty()) "No disponible" else names.joinToString(", ")
+                            out.append((if(side=="home") home else away)+" · "+team.optString("formation","formación no disponible")+": "+lineupNames+"\n")
                         }
                     } else out.append("\nAlineaciones todavía no publicadas.\n")
                     if(incidents!=null && incidents!!.length()>0) {
