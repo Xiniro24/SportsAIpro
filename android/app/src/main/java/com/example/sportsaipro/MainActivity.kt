@@ -80,6 +80,15 @@ class MainActivity : Activity() {
         page.addView(label("LIGA / COMPETICIÓN",14f,Color.WHITE))
         leagueSpinner=Spinner(this)
         leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+        leagueSpinner.onItemSelectedListener=object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                if(loadedMatches.isNotEmpty()) {
+                    val sport=when(sportSpinner.selectedItemPosition) { 1 -> "basketball"; 2 -> "hockey"; else -> "football" }
+                    renderMatches(sport)
+                }
+            }
+        }
         page.addView(leagueSpinner)
         matchDate=field("Fecha YYYY-MM-DD",today())
         page.addView(matchDate)
