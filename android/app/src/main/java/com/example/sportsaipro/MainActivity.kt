@@ -275,7 +275,13 @@ class MainActivity : Activity() {
                     expectedAwayShots = historicalAwayShots,
                     expectedHomeShotsOnTarget = historicalHomeShotsOnTarget,
                     expectedAwayShotsOnTarget = historicalAwayShotsOnTarget,
-                    expectedYellowCards = historicalExpectedYellowCards
+                    expectedYellowCards = historicalExpectedYellowCards,
+                    expectedHomeCorners = homeHistoricalStats.corners,
+                    expectedAwayCorners = awayHistoricalStats.corners,
+                    expectedHomeFouls = homeHistoricalStats.fouls,
+                    expectedAwayFouls = awayHistoricalStats.fouls,
+                    expectedHomeYellowCards = homeHistoricalStats.yellowCards,
+                    expectedAwayYellowCards = awayHistoricalStats.yellowCards
                 )
             )
             output.removeAllViews()
@@ -543,7 +549,14 @@ class MainActivity : Activity() {
 
     // Media de estadísticas oficiales de hasta dos partidos finalizados recientes.
     // Las respuestas se cachean y nunca se usa el partido objetivo.
-    private data class HistoricalTeamStats(val summary:String,val shots:Double?,val shotsOnTarget:Double?,val yellowCards:Double?)
+    private data class HistoricalTeamStats(
+        val summary:String,
+        val shots:Double?,
+        val shotsOnTarget:Double?,
+        val yellowCards:Double?,
+        val corners:Double? = null,
+        val fouls:Double? = null
+    )
 
     private fun historicalTeamStats(rows:JSONArray,teamId:Int,key:String):HistoricalTeamStats {
         val recent=ArrayList<JSONObject>()
@@ -555,7 +568,7 @@ class MainActivity : Activity() {
             if(recent.size>=2) break
         }
         if(recent.isEmpty()) return HistoricalTeamStats("Estadísticas históricas: sin partidos recientes identificables.\\n",null,null,null)
-        val fields=listOf("shots" to "tiros","shots_on_target" to "tiros a puerta","fouls" to "faltas","yellow_cards" to "amarillas")
+        val fields=listOf("shots" to "tiros","shots_on_target" to "tiros a puerta","fouls" to "faltas","yellow_cards" to "amarillas","corners" to "córners")
         val totals=fields.associate { it.first to 0.0 }.toMutableMap()
         val counts=fields.associate { it.first to 0 }.toMutableMap()
         var used=0
@@ -587,7 +600,9 @@ class MainActivity : Activity() {
         val shots=if((counts["shots"] ?: 0)>0) (totals["shots"] ?: 0.0)/(counts["shots"] ?: 1) else null
         val shotsOnTarget=if((counts["shots_on_target"] ?: 0)>0) (totals["shots_on_target"] ?: 0.0)/(counts["shots_on_target"] ?: 1) else null
         val yellowCards=if((counts["yellow_cards"] ?: 0)>0) (totals["yellow_cards"] ?: 0.0)/(counts["yellow_cards"] ?: 1) else null
-        return HistoricalTeamStats("Media por partido en $used encuentros recientes (API): $summary\\n",shots,shotsOnTarget,yellowCards)
+        val corners=if((counts["corners"] ?: 0)>0) (totals["corners"] ?: 0.0)/(counts["corners"] ?: 1) else null
+        val fouls=if((counts["fouls"] ?: 0)>0) (totals["fouls"] ?: 0.0)/(counts["fouls"] ?: 1) else null
+        return HistoricalTeamStats("Media por partido en $used encuentros recientes (API): $summary\\n",shots,shotsOnTarget,yellowCards,corners,fouls)
     }
 
     private fun loadFootballTeamForm(home:String, away:String, homeId:Int, awayId:Int, fixtureId:Long) {
