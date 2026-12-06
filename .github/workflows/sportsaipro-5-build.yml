@@ -4,6 +4,9 @@ on:
     branches:
       - sportsaipro-5.0-redesign
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
 permissions:
   contents: read
 jobs:
