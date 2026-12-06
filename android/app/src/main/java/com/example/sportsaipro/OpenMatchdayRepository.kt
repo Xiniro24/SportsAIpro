@@ -21,7 +21,9 @@ object OpenMatchdayRepository {
         League(5,"Francia · Ligue 1","FRA_1_ligue-1"),
         League(6,"Argentina · Liga Profesional","ARG_1_liga-profesional"),
         League(7,"Brasil · Brasileirão Série A","BRA_1_serie-a"),
-        League(8,"Estados Unidos · MLS","USA_1_mls")
+        League(8,"Estados Unidos · MLS","USA_1_mls"),
+        League(9,"Portugal · Primeira Liga","POR_1_primeira-liga"),
+        League(10,"Países Bajos · Eredivisie","NED_1_eredivisie")
     )
     private const val BASE="https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data"
 
@@ -96,7 +98,9 @@ object OpenMatchdayRepository {
 
     fun historicalReport(leagueId:Int, home:String, away:String):String {
         val league=leagues.firstOrNull { it.id==leagueId } ?: return "Histórico no disponible."
-        val rows=parse(download("${BASE}/${league.folder}/results_2627.csv")).filter { it.optInt("home_score",-1)>=0 && it.optInt("away_score",-1)>=0 }
+        val rows=parse(download("${BASE}/${league.folder}/results_2627.csv"))
+            .filter { !it.isNull("home_score") && !it.isNull("away_score") }
+            .sortedBy { it.optString("datetime") }
         if(rows.isEmpty()) return "No hay resultados históricos publicados para esta competición."
         fun percent(value:Int,total:Int)=if(total==0) "—" else String.format(Locale.US,"%.1f%%",100.0*value/total)
         fun team(name:String,homeOnly:Boolean):String {
@@ -108,8 +112,8 @@ object OpenMatchdayRepository {
                 val gf=if(homeOnly) h else a; val ga=if(homeOnly) a else h
                 if(gf>ga) win++ else if(gf==ga) draw++ else loss++
                 if(h+a>=2) o15++; if(h+a>=3) o25++; if(h+a>=4) o35++; if(h>0&&a>0) btts++
-                val hc=r.optInt("home_corners",-1); val ac=r.optInt("away_corners",-1)
-                if(hc>=0&&ac>=0) { cornersN++; if(hc+ac>=9) corners9++ }
+                val hasHc=!r.isNull("home_corners"); val hasAc=!r.isNull("away_corners")
+                if(hasHc&&hasAc) { val hc=r.optInt("home_corners"); val ac=r.optInt("away_corners"); cornersN++; if(hc+ac>=9) corners9++ }
             }
             val n=sample.size
             return "$name · ${if(homeOnly) "en casa" else "fuera"} (n=$n)\\n"+
