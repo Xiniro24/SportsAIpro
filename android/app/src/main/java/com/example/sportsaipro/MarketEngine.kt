@@ -88,6 +88,44 @@ object MarketEngine {
         add("Goles", "Ambos equipos marcan - Sí", btts)
         add("Goles", "Ambos equipos marcan - No", 1.0 - btts)
 
+        // Team goal totals: derived independently from each team's goal distribution.
+        for (line in listOf(0.5, 1.5, 2.5, 3.5)) {
+            val need = kotlin.math.floor(line).toInt() + 1
+            val homeOver = overFromDistribution(home, need)
+            val awayOver = overFromDistribution(away, need)
+            val label = String.format(java.util.Locale.US, "%.1f", line)
+            add("Goles por equipo", "Local más de $label goles", homeOver)
+            add("Goles por equipo", "Local menos de $label goles", 1.0 - homeOver)
+            add("Goles por equipo", "Visitante más de $label goles", awayOver)
+            add("Goles por equipo", "Visitante menos de $label goles", 1.0 - awayOver)
+        }
+
+        // Common exact-score outcomes, not an exhaustive score catalogue.
+        for (h in 0..3) for (a in 0..3) {
+            add("Marcador correcto", "$h-$a", home[h] * away[a],
+                "Probabilidad exacta según las medias de goles introducidas")
+        }
+
+        // Goal difference / three-way handicap outcomes.
+        for (handicap in listOf(-2, -1, 1, 2)) {
+            var local = 0.0
+            var drawResult = 0.0
+            var visitor = 0.0
+            for (h in home.indices) for (a in away.indices) {
+                val adjusted = h + handicap
+                val p = home[h] * away[a]
+                when {
+                    adjusted > a -> local += p
+                    adjusted == a -> drawResult += p
+                    else -> visitor += p
+                }
+            }
+            val label = if (handicap > 0) "+$handicap" else handicap.toString()
+            add("Hándicap asiático (3 vías)", "Local $label (resultado ajustado)", local)
+            add("Hándicap asiático (3 vías)", "Empate con hándicap $label", drawResult)
+            add("Hándicap asiático (3 vías)", "Visitante contra local $label", visitor)
+        }
+
         for (halfLine in 1..11) {
             val threshold = halfLine / 2.0
             val integerLine = kotlin.math.floor(threshold).toInt() + 1
