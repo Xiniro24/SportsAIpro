@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -17,6 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -38,7 +44,7 @@ private val Mint = Color(0xFF45D6A0)
 private val Muted = Color(0xFF9BA9BA)
 private val White = Color(0xFFF4F7FA)
 
-data class MatchItem(val id:Int,val leagueId:Int,val league:String,val home:String,val away:String,val hs:String,val ascore:String,val status:String,val minute:String,val kickoff:String)
+data class MatchItem(val id:Int,val leagueId:Int,val league:String,val homeId:Int,val awayId:Int,val home:String,val away:String,val hs:String,val ascore:String,val status:String,val minute:String,val kickoff:String)
 data class LeagueItem(val id:Int,val name:String,val country:String)
 
 class MainActivity : ComponentActivity() {
@@ -73,7 +79,7 @@ fun SportsAIProApp() {
                 val list = mutableListOf<MatchItem>()
                 for (i in 0 until array.length()) {
                     val o = array.optJSONObject(i) ?: continue
-                    list.add(MatchItem(o.optInt("id"),o.optInt("league_id"),o.optString("league_name","Competición"),
+                    list.add(MatchItem(o.optInt("id"),o.optInt("league_id"),o.optString("league_name","Competición"),o.optInt("home_id"),o.optInt("away_id"),
                         o.optString("home_team","Local"),o.optString("away_team","Visitante"),
                         if(o.isNull("home_score")) "–" else o.optString("home_score"),
                         if(o.isNull("away_score")) "–" else o.optString("away_score"),
@@ -178,7 +184,7 @@ fun SportsAIProApp() {
                             Text(if(tab=="EN DIRECTO") "No hay encuentros en directo ahora mismo." else "No hay partidos para los filtros seleccionados.",color=Muted)
                         } else LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             items(visible,key={it.id}) { match ->
-                                MatchCard(match) {
+                                MatchCard(match,apiKey) {
                                     selectedMatch=match; detail=null
                                     scope.launch { try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} } catch(e:Exception){error=friendlyError(e)} }
                                 }
@@ -236,33 +242,66 @@ private fun LeagueChip(label:String,selected:Boolean,onClick:()->Unit) {
 }
 
 @Composable
-private fun MatchCard(match:MatchItem,onClick:()->Unit) {
+private fun MatchCard(match:MatchItem,apiKey:String,onClick:()->Unit) {
     val live=match.status.equals("LIVE",true)
-    Surface(color=Panel,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)) {
-        Column(Modifier.padding(15.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(match.league.uppercase(),color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                if(live) Surface(color=Color(0xFF54252B),shape=CircleShape){Text("● EN DIRECTO "+match.minute,color=Color(0xFFFF7777),fontSize=9.sp,modifier=Modifier.padding(horizontal=9.dp,vertical=5.dp))}
-                else Text(match.status,color=Muted,fontSize=9.sp)
+    val shape=RoundedCornerShape(20.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF1B2A3D),Color(0xFF111A29),Color(0xFF18283A))))
+            .border(1.dp,if(live)Mint.copy(alpha=0.45f) else Color(0xFF2C3B50),shape)
+            .clickable(onClick=onClick).padding(16.dp)
+    ) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).background(Mint,CircleShape))
+            Spacer(Modifier.width(7.dp))
+            Text(match.league.uppercase(),color=Mint,fontSize=10.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=0.8.sp,modifier=Modifier.weight(1f))
+            if(live) Surface(color=Color(0xFF4A202A),shape=RoundedCornerShape(20.dp)) {
+                Text("●  EN DIRECTO  "+match.minute,color=Color(0xFFFF8791),fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(horizontal=10.dp,vertical=6.dp))
+            } else {
+                Text(if(match.status=="Scheduled") match.kickoff.takeLast(5) else match.status.uppercase(),color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold)
             }
-            Spacer(Modifier.height(13.dp))
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(match.home,color=White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
-                    Spacer(Modifier.height(9.dp))
-                    Text(match.away,color=White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
-                }
-                Column(horizontalAlignment=Alignment.End) {
-                    Text(match.hs,color=if(live)Lime else White,fontSize=21.sp,fontWeight=FontWeight.Black)
-                    Spacer(Modifier.height(3.dp))
-                    Text(match.ascore,color=if(live)Lime else White,fontSize=21.sp,fontWeight=FontWeight.Black)
-                }
-                Spacer(Modifier.width(14.dp))
-                Surface(color=Panel2,shape=RoundedCornerShape(10.dp)){Text("›",color=Lime,fontSize=24.sp,modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp))}
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("VER FICHA DEL PARTIDO  →",color=Lime,fontSize=9.sp,fontWeight=FontWeight.Bold)
         }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                TeamLine(match.homeId,match.home,apiKey)
+                TeamLine(match.awayId,match.away,apiKey)
+            }
+            Column(horizontalAlignment=Alignment.End) {
+                Text(match.hs,color=if(live)Lime else White,fontSize=24.sp,fontWeight=FontWeight.Black)
+                Spacer(Modifier.height(6.dp))
+                Text(match.ascore,color=if(live)Lime else White,fontSize=24.sp,fontWeight=FontWeight.Black)
+            }
+            Spacer(Modifier.width(14.dp))
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Panel2),contentAlignment=Alignment.Center) {
+                Text("›",color=Lime,fontSize=24.sp,fontWeight=FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text("VER ESTADÍSTICAS Y ANÁLISIS",color=Lime,fontSize=9.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=0.7.sp,modifier=Modifier.weight(1f))
+            Text("ID "+match.id,color=Muted.copy(alpha=0.7f),fontSize=9.sp)
+        }
+    }
+}
+
+@Composable
+private fun TeamLine(teamId:Int,name:String,apiKey:String) {
+    val context=androidx.compose.ui.platform.LocalContext.current
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        if(teamId>0) {
+            AsyncImage(
+                model=ImageRequest.Builder(context).data("https://sportapi.ai/api/teams/"+teamId+"/logo")
+                    .addHeader("X-Api-Key",apiKey).crossfade(true).build(),
+                contentDescription="Escudo de "+name,contentScale=ContentScale.Fit,
+                modifier=Modifier.size(30.dp)
+            )
+        } else {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Panel2),contentAlignment=Alignment.Center) {
+                Text(name.take(1).uppercase(),color=Lime,fontWeight=FontWeight.Bold)
+            }
+        }
+        Text(name,color=White,fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
     }
 }
 
