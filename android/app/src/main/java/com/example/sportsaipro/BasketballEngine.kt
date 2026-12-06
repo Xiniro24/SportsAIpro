@@ -33,7 +33,7 @@ object BasketballEngine {
             add("Puntos visitante", "Visitante más de $line", a); add("Puntos visitante", "Visitante menos de $line", 1.0 - a)
         }
         for (handicap in listOf(-12.5, -9.5, -7.5, -5.5, -3.5, 3.5, 5.5, 7.5, 9.5, 12.5)) {
-            val p = 1.0 - normalCdf((handicap - marginMean) / totalSd)
+            val p = 1.0 - normalCdf((-handicap - marginMean) / totalSd)
             add("Hándicap", "Local $handicap", p); add("Hándicap", "Visitante ${-handicap}", 1.0 - p)
         }
         add("Modelo", "Puntos esperados totales", 0.5, "Media calculada: %.1f puntos".format(totalMean))
