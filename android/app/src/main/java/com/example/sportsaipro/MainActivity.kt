@@ -482,10 +482,21 @@ class MainActivity : Activity() {
         }
     }
 
+    // Identifica la competición por país y nombre; conserva el ID del proveedor para desambiguar.
     private fun matchLeague(item:JSONObject):String {
-        val nested=item.optJSONObject("league")?.optString("name","")
-        return nested?.takeIf { it.isNotBlank() }
-            ?: item.optString("league_name","Competición").ifBlank { "Competición" }
+        val nested=item.optJSONObject("league")
+        val name=nested?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("league_name","").takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("competition_name","").takeIf { it.isNotBlank() && it!="null" }
+            ?: "Competición sin identificar"
+        val country=nested?.optString("country","")?.takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("country","").takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("country_name","").takeIf { it.isNotBlank() && it!="null" }
+            ?: "País no identificado"
+        val id=nested?.optString("id","")?.takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("league_id","").takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("competition_id","").takeIf { it.isNotBlank() && it!="null" }
+        return country+" · "+name+(if(!id.isNullOrBlank()) " (#"+id+")" else "")
     }
 
     private fun matchTeamName(item:JSONObject, side:String):String {
