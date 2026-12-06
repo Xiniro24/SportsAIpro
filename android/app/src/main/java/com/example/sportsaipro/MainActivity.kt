@@ -246,15 +246,22 @@ class MainActivity : Activity() {
 
         heading("CONECTOR SPORTSAPI (OPCIONAL)")
         page.addView(label("Sin clave, la aplicación sigue funcionando en modo manual. SportsAPI proporciona el calendario y los resultados de fútbol y baloncesto.",13f,Color.LTGRAY))
-        apiKey=field("Clave SportsAPI (sk_live_...)")
+        apiKey=field("Introduce tu clave SportsAPI")
         apiKey.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         apiKey.setText(getPreferences(0).getString("sportapi_key","") ?: "")
         page.addView(apiKey)
         button("GUARDAR CLAVE API") {
             val key=apiKey.text.toString().trim()
-            if(key.isEmpty()) { getPreferences(0).edit().remove("sportapi_key").apply(); status.text="Modo manual activado. No se necesita API." }
-            else if(!key.startsWith("sk_live_")) status.text="Formato de clave no reconocido. Revisa tu clave SportsAPI."
-            else { getPreferences(0).edit().putString("sportapi_key",key).apply(); status.text="Clave guardada en las preferencias privadas." }
+            if(key.isEmpty()) {
+                status.text="Introduce tu clave SportsAPI antes de guardarla."
+                Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
+            } else {
+                val prefs=getPreferences(0)
+                val saved=prefs.edit().putString("sportapi_key",key).commit()
+                val verified=saved && prefs.getString("sportapi_key",null)==key
+                status.text=if(verified) "Clave guardada correctamente en el almacenamiento privado del dispositivo." else "No se pudo guardar la clave. Vuelve a intentarlo."
+                Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
+            }
         }
         page.addView(label("Los partidos en directo requieren API y conexión. El modo manual no inventa marcadores ni estadísticas oficiales. Las probabilidades no garantizan resultados.",12f,Color.YELLOW))
 
@@ -513,8 +520,8 @@ class MainActivity : Activity() {
     private fun loadMatches(liveOnly:Boolean) {
         val key=apiKey.text.toString().trim()
         val date=matchDate.text.toString().trim()
-        if(!key.startsWith("sk_live_")) {
-            status.text="Falta la clave SportsAPI. Introduce una clave válida y pulsa GUARDAR CLAVE API."
+        if(key.isEmpty()) {
+            status.text="Falta la clave SportsAPI. Introdúcela y pulsa GUARDAR CLAVE API."
             Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
             return
         }
@@ -523,7 +530,12 @@ class MainActivity : Activity() {
             Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
             return
         }
-        getPreferences(0).edit().putString("sportapi_key",key).apply()
+        val keySaved=getPreferences(0).edit().putString("sportapi_key",key).commit()
+        if(!keySaved) {
+            status.text="No se pudo guardar la clave en el dispositivo."
+            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
+            return
+        }
         val sport=if(sportSpinner.selectedItemPosition==1) "basketball" else "football"
         val loadingMessage=if(liveOnly) "Consultando partidos en directo..." else "Cargando partidos del $date..."
         status.text=loadingMessage
