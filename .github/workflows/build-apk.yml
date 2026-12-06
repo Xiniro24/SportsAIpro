@@ -1,4 +1,4 @@
-name: Build SportsAIPro 6.0 APK
+name: Build SportsAIPro 6.1 APK
 on:
   workflow_dispatch:
   push:
@@ -26,7 +26,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SportsAIPro-6.0-APK
+          name: SportsAIPro-6.1-APK
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
