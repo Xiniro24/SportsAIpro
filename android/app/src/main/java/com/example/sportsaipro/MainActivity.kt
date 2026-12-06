@@ -187,7 +187,7 @@ class MainActivity : Activity() {
                     }
                     card.addView(TextView(this).apply {
                         text = market.market + "     " + pct(calibrated) +
-                            if (calibrated != market.probability) " (calibrada)" else "" +
+                            (if (calibrated != market.probability) " (calibrada)" else "") +
                             "\\n" + market.sourceNote
                         textSize = 14f; setTextColor(Color.WHITE)
                     })
