@@ -510,9 +510,9 @@ class MainActivity : Activity() {
                     awayGoals.setText(String.format(Locale.US,"%.2f",projectedAwayGoals))
                     val detail=StringBuilder()
                     detail.append("FORMA RECIENTE · DATOS DE API\\n")
-                    detail.append("$home: ${homeForm.matches} partidos · ${"%.2f".format(homeForm.goalsFor)} goles a favor/partido · ${"%.2f".format(homeForm.goalsAgainst)} en contra · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
+                    detail.append("$home: ${homeForm.matches} partidos · forma ${homeForm.recentForm} · ${"%.2f".format(homeForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(homeForm.goalsFor)} goles a favor/partido · ${"%.2f".format(homeForm.goalsAgainst)} en contra · ${homeForm.wins}V ${homeForm.draws}E ${homeForm.losses}D\\n")
                     detail.append("En casa (muestra reciente): ${homeForm.homeMatches} partidos · ${"%.2f".format(homeForm.homeGoalsFor)} GF/partido · ${"%.2f".format(homeForm.homeGoalsAgainst)} GC/partido\\n")
-                    detail.append("$away: ${awayForm.matches} partidos · ${"%.2f".format(awayForm.goalsFor)} goles a favor/partido · ${"%.2f".format(awayForm.goalsAgainst)} en contra · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
+                    detail.append("$away: ${awayForm.matches} partidos · forma ${awayForm.recentForm} · ${"%.2f".format(awayForm.pointsPerMatch)} puntos/partido · ${"%.2f".format(awayForm.goalsFor)} goles a favor/partido · ${"%.2f".format(awayForm.goalsAgainst)} en contra · ${awayForm.wins}V ${awayForm.draws}E ${awayForm.losses}D\\n")
                     detail.append("Fuera de casa (muestra reciente): ${awayForm.awayMatches} partidos · ${"%.2f".format(awayForm.awayGoalsFor)} GF/partido · ${"%.2f".format(awayForm.awayGoalsAgainst)} GC/partido\\n")
                     if(h2hForm.matches>0) detail.append("Enfrentamientos directos: ${h2hForm.matches} partidos · ${h2hForm.goalsFor} goles/partido del local · ${h2hForm.goalsAgainst} del visitante\\n")
                     else detail.append("Enfrentamientos directos: sin datos disponibles en la API.\\n")
@@ -551,11 +551,13 @@ class MainActivity : Activity() {
     private data class TeamForm(
         val matches:Int,val goalsFor:Double,val goalsAgainst:Double,
         val wins:Int,val draws:Int,val losses:Int,
+        val recentForm:String,val pointsPerMatch:Double,
         val homeMatches:Int,val homeGoalsFor:Double,val homeGoalsAgainst:Double,
         val awayMatches:Int,val awayGoalsFor:Double,val awayGoalsAgainst:Double
     )
     private fun teamForm(rows:JSONArray,teamId:Int):TeamForm {
         var count=0; var gf=0.0; var ga=0.0; var wins=0; var draws=0; var losses=0
+        val recentResults=StringBuilder(); var points=0
         var homeCount=0; var homeGf=0.0; var homeGa=0.0
         var awayCount=0; var awayGf=0.0; var awayGa=0.0
         for(i in 0 until rows.length()) {
@@ -569,13 +571,18 @@ class MainActivity : Activity() {
             val scored=if(isHome) hs else ascore
             val conceded=if(isHome) ascore else hs
             count++; gf+=scored; ga+=conceded
-            when { scored>conceded -> wins++; scored==conceded -> draws++; else -> losses++ }
+            when {
+                scored>conceded -> { wins++; points+=3; recentResults.append("V") }
+                scored==conceded -> { draws++; points+=1; recentResults.append("E") }
+                else -> { losses++; recentResults.append("D") }
+            }
             if(isHome) { homeCount++; homeGf+=scored; homeGa+=conceded }
             if(isAway) { awayCount++; awayGf+=scored; awayGa+=conceded }
             if(count>=10) break
         }
         return TeamForm(
             count,if(count>0) gf/count else 0.0,if(count>0) ga/count else 0.0,wins,draws,losses,
+            recentResults.toString(),if(count>0) points.toDouble()/count else 0.0,
             homeCount,if(homeCount>0) homeGf/homeCount else 0.0,if(homeCount>0) homeGa/homeCount else 0.0,
             awayCount,if(awayCount>0) awayGf/awayCount else 0.0,if(awayCount>0) awayGa/awayCount else 0.0
         )
