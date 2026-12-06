@@ -236,7 +236,7 @@ class MainActivity : Activity() {
                 textSize = 16f; setTextColor(green); setPadding(12, 12, 12, 12)
             })
 
-            val matchId = today() + "|" + home.lowercase(Locale.ROOT) + "|" + away.lowercase(Locale.ROOT)
+            val matchId = matchDate.text.toString() + "|" + home.lowercase(Locale.ROOT) + "|" + away.lowercase(Locale.ROOT)
             markets.groupBy { it.category }.forEach { (category, entries) ->
                 output.addView(TextView(this).apply {
                     text = category.uppercase(Locale.getDefault())
@@ -250,7 +250,7 @@ class MainActivity : Activity() {
                         market = marketKey,
                         selection = market.market,
                         probability = calibrated,
-                        source = "Poisson manual"
+                        source = "Poisson · medias de equipo/entrada manual"
                     )
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -296,7 +296,7 @@ class MainActivity : Activity() {
             }
             refreshLearningPanel()
             output.addView(TextView(this).apply {
-                text = "IMPORTANTE: estimaciones Poisson calculadas exclusivamente con las medias introducidas. No proceden de estadísticas verificadas de estos equipos, no están calibradas con resultados históricos y no garantizan aciertos. Los mercados de tiros no se muestran si faltan sus medias."
+                text = "IMPORTANTE: estimaciones Poisson calculadas con las medias actualmente introducidas. Si proceden de forma reciente, son promedios de goles y no xG oficiales. Córners y tarjetas requieren datos propios. Las probabilidades no garantizan aciertos."
                 textSize = 12f; setTextColor(Color.YELLOW); setPadding(8, 14, 8, 8)
             })
             status.text = "Análisis completado · ${markets.size} mercados calculados con datos manuales."
