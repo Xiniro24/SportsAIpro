@@ -440,72 +440,36 @@ class MainActivity : Activity() {
     private fun loadMatches(liveOnly:Boolean) {
         val key=apiKey.text.toString().trim()
         val date=matchDate.text.toString().trim()
-        if(key.isBlank()) {
-            status.text="Falta la clave SportsAPI Pro. Introduce la clave y pulsa GUARDAR CLAVE API."
-            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
-            return
-        }
-        if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
-            status.text="Fecha no válida. Usa YYYY-MM-DD."
-            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
-            return
-        }
+        if(key.isBlank()) { status.text="Falta la clave API. Pega tu clave y pulsa GUARDAR CLAVE API."; return }
+        if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { status.text="Fecha no válida. Usa YYYY-MM-DD."; return }
+        if(sportSpinner.selectedItemPosition==1) { status.text="El calendario de baloncesto de este proveedor aún no está configurado. El análisis manual sigue disponible."; return }
         getPreferences(0).edit().putString("sportapi_key",key).apply()
-        val sport=if(sportSpinner.selectedItemPosition==1) "basketball" else "football"
-        val loadingMessage=if(liveOnly) "Consultando partidos en directo..." else "Cargando calendario SportsAPI Pro del $date..."
-        status.text=loadingMessage
-        Toast.makeText(this,loadingMessage,Toast.LENGTH_SHORT).show()
+        val parts=date.split("-")
+        val apiDate=parts[2]+"/"+parts[1]+"/"+parts[0]
+        status.text=if(liveOnly) "Consultando partidos en directo..." else "Cargando calendario oficial de fútbol..."
         network.execute {
             try {
+                val json=if(liveOnly) request("/games/current",key) else request("/games/allscores?startDate="+apiDate+"&endDate="+apiDate+"&sports=1&showOdds=false&onlyMajorGames=false",key)
+                val games=json.optJSONArray("games") ?: json.optJSONObject("data")?.optJSONArray("games") ?: json.optJSONArray("matches") ?: JSONArray()
                 val matches=ArrayList<JSONObject>()
-                var pagesLoaded=1
-                var totalPages=1
-                if(liveOnly) {
-                    val json=request("/api/live/all",key,sport)
-                    val data=json.optJSONObject("data")
-                    val events=json.optJSONArray("events") ?: data?.optJSONArray("events") ?: JSONArray()
-                    for(i in 0 until events.length()) events.optJSONObject(i)?.let { matches.add(it) }
-                } else {
-                    // Cada página contiene hasta 50 competiciones. Se limita a cinco páginas
-                    // para respetar la cuota gratuita y evitar llamadas masivas accidentales.
-                    var page=1
-                    do {
-                        val json=request("/api/schedule/$date?page=$page",key,sport)
-                        val data=json.optJSONObject("data")
-                        val events=json.optJSONArray("events") ?: data?.optJSONArray("events") ?: JSONArray()
-                        for(i in 0 until events.length()) events.optJSONObject(i)?.let { matches.add(it) }
-                        totalPages=maxOf(1,json.optInt("totalPages",json.optJSONObject("meta")?.optInt("totalPages",1) ?: 1))
-                        pagesLoaded=page
-                        page++
-                    } while(page<=totalPages && page<=5)
-                }
+                for(i in 0 until games.length()) games.optJSONObject(i)?.let { matches.add(it) }
                 runOnUiThread {
                     loadedMatches=matches
-                    if(sport=="football") {
-                        val all=matches.mapNotNull { item ->
-                            val id=matchLeagueId(item)
-                            if(id>0) id to matchLeague(item) else null
-                        }.distinctBy { it.first }.sortedBy { it.second }
+                    if(matches.isNotEmpty()) {
+                        val all=matches.mapNotNull { item -> val id=matchLeagueId(item); if(id>0) id to matchLeague(item) else null }.distinctBy { it.first }.sortedBy { it.second }
                         availableLeagueIds=listOf(null)+all.map { it.first }
-                        val labels=listOf("Todas las competiciones")+all.map { it.second }
-                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
-                    } else {
-                        availableLeagueIds=listOf(null)
-                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las competiciones")+all.map { it.second })
                     }
-                    renderMatches(sport)
-                    val pageNote=if(!liveOnly && totalPages>pagesLoaded) " · páginas $pagesLoaded/$totalPages (límite de seguridad)" else ""
-                    val message=(if(liveOnly) "Consulta en directo completada" else "Calendario cargado")+" · "+matches.size+" partidos"+pageNote+"."
-                    status.text=if(matches.isEmpty()) message+" La API respondió, pero no hay partidos para esa fecha." else message
+                    renderMatches("football")
+                    val msg=(if(liveOnly) "Consulta en directo" else "Calendario cargado")+" · "+matches.size+" partidos."
+                    status.text=if(matches.isEmpty()) msg+" La API respondió, pero no hay partidos para esa fecha." else msg
                     Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
                 }
             } catch(e:Exception) {
-                val message="No se pudieron cargar los partidos: "+(e.message ?: "error desconocido")
-                runOnUiThread { status.text=message; Toast.makeText(this,message,Toast.LENGTH_LONG).show() }
+                runOnUiThread { val msg="No se pudieron cargar los partidos: "+(e.message ?: "error desconocido"); status.text=msg; Toast.makeText(this,msg,Toast.LENGTH_LONG).show() }
             }
         }
     }
-
     private fun matchLeagueId(item:JSONObject):Int {
         val tournament=item.optJSONObject("tournament")
         val unique=tournament?.optJSONObject("uniqueTournament")
