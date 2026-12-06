@@ -274,7 +274,7 @@ class MainActivity : Activity() {
             )
             output.removeAllViews()
             output.addView(TextView(this).apply {
-                text = "$home vs $away\\nMedias introducidas: xG local $homeXg · xG visitante $awayXg · córners $cornerMean · tarjetas $cardMean"
+                text = "$home vs $away\\nGoles esperados: $homeXg - $awayXg · córners: $cornerMean · tarjetas: $cardMean" + (if(historicalExpectedShots!=null) "\\nTiros y tiros a puerta: medias históricas de API" else "\\nTiros: sin medias históricas disponibles")
                 textSize = 16f; setTextColor(green); setPadding(12, 12, 12, 12)
             })
 
@@ -316,7 +316,7 @@ class MainActivity : Activity() {
                         market = marketKey,
                         selection = market.market,
                         probability = calibrated,
-                        source = "Poisson · medias de equipo/entrada manual"
+                        source = if(historicalExpectedShots!=null) "Poisson · goles manuales/forma y tiros históricos API" else "Poisson · medias de equipo/entrada manual"
                     )
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -362,7 +362,7 @@ class MainActivity : Activity() {
             }
             refreshLearningPanel()
             output.addView(TextView(this).apply {
-                text = "IMPORTANTE: estimaciones Poisson calculadas con las medias actualmente introducidas. Si proceden de forma reciente, son promedios de goles y no xG oficiales. Córners y tarjetas requieren datos propios. Las probabilidades no garantizan aciertos."
+                text = "IMPORTANTE: estimaciones Poisson. Los tiros solo se incorporan cuando hay medias históricas disponibles de la API. Goles proyectados no son xG oficiales; córners y tarjetas siguen siendo medias introducidas manualmente. Las probabilidades no garantizan aciertos."
                 textSize = 12f; setTextColor(Color.YELLOW); setPadding(8, 14, 8, 8)
             })
             status.text = "Análisis completado · ${markets.size} mercados calculados con datos manuales."
@@ -584,6 +584,8 @@ class MainActivity : Activity() {
     }
 
     private fun loadFootballTeamForm(home:String, away:String, homeId:Int, awayId:Int, fixtureId:Long) {
+        historicalExpectedShots = null
+        historicalExpectedShotsOnTarget = null
         val key=apiKey.text.toString().trim()
         status.text="Descargando últimos resultados y estadísticas de $home y $away..."
         network.execute {
