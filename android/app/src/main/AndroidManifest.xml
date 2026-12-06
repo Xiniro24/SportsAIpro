@@ -4,7 +4,7 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:label="SportsAIPro 6.0"
         android:allowBackup="false">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".BetBuilderActivity" android:exported="false"/><activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
