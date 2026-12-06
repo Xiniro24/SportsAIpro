@@ -110,19 +110,55 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
         }
         scroll.addView(page)
+        fun rounded(color: Int, stroke: Int = 0) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius=18f * resources.displayMetrics.density
+            if(stroke!=0) setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),stroke)
+        }
         fun label(value: String, size: Float = 15f, color: Int = Color.WHITE) =
             TextView(this).apply { text=value; textSize=size; setTextColor(color); setPadding(0,8,0,8) }
         fun field(hintText: String, value: String = "", numeric: Boolean = false) = EditText(this).apply {
-            hint=hintText; setText(value); textSize=16f; setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
+            hint=hintText; setText(value); textSize=15f; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(151,164,181))
             setSingleLine(true); inputType=if(numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT
-            setPadding(14,8,14,8); setBackgroundColor(panel)
-            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,4,0,8); layoutParams=p
+            setPadding(16,12,16,12); background=rounded(panel,Color.rgb(48,66,91))
+            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,5,0,7); layoutParams=p
         }
-        fun heading(value: String) { page.addView(label(value,19f,green)) }
-        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
+        fun heading(value: String) {
+            val title=label(value.uppercase(Locale.getDefault()),14f,green)
+            title.setTypeface(null,android.graphics.Typeface.BOLD)
+            title.setPadding(14,14,14,14)
+            title.background=rounded(panel,Color.rgb(43,65,88))
+            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,18,0,8); title.layoutParams=p
+            page.addView(title)
+        }
+        fun button(value: String, action: () -> Unit) {
+            val control=Button(this).apply {
+                text=value; isAllCaps=false; textSize=14f
+                setTextColor(Color.rgb(8,22,25)); typeface=android.graphics.Typeface.DEFAULT_BOLD
+                background=rounded(green)
+                setPadding(18,13,18,13)
+                setOnClickListener { action() }
+            }
+            val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,5,0,7); control.layoutParams=p
+            page.addView(control)
+        }
 
-        page.addView(label("SPORTSAIPRO 5.0",29f,green))
-        page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
+        val brand=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(18,20,18,18)
+            background=rounded(Color.rgb(18,39,48),green)
+        }
+        brand.addView(TextView(this).apply {
+            text="SPORTSAIPRO 5.0"; textSize=25f; typeface=android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(green); letterSpacing=0.06f
+        })
+        brand.addView(TextView(this).apply {
+            text="CENTRO DE INTELIGENCIA FUTBOLÍSTICA"; textSize=10f; letterSpacing=0.12f
+            setTextColor(Color.rgb(190,207,218)); setPadding(0,6,0,0)
+        })
+        val brandParams=LinearLayout.LayoutParams(-1,-2); brandParams.setMargins(0,0,0,12)
+        page.addView(brand,brandParams)
+        page.addView(label("Análisis deportivo basado en datos · Probabilidades, tendencias y seguimiento",13f,Color.LTGRAY))
 
         heading("CALENDARIO DE PARTIDOS")
         page.addView(label("Elige el día que quieres consultar. Después podrás cargar los encuentros de esa fecha.",13f,Color.LTGRAY))
