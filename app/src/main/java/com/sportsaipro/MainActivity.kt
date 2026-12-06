@@ -71,6 +71,8 @@ fun SportsAIProApp() {
     var events by remember { mutableStateOf<JSONArray?>(null) }
     var lineups by remember { mutableStateOf<JSONObject?>(null) }
     var h2h by remember { mutableStateOf<JSONArray?>(null) }
+    var homeTeamData by remember { mutableStateOf<JSONObject?>(null) }
+    var awayTeamData by remember { mutableStateOf<JSONObject?>(null) }
     var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
     var tab by remember { mutableStateOf("PARTIDOS") }
     val scope = rememberCoroutineScope()
@@ -222,7 +224,7 @@ fun SportsAIProApp() {
                         } else LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             items(visible,key={it.id}) { match ->
                                 MatchCard(match,apiKey) {
-                                    selectedMatch=match; detail=null; stats=null; events=null; lineups=null; h2h=null
+                                    selectedMatch=match; detail=null; stats=null; events=null; lineups=null; h2h=null; homeTeamData=null; awayTeamData=null
                                     scope.launch {
                                         try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} }
                                         catch(e:Exception) { error=friendlyError(e) }
@@ -234,6 +236,10 @@ fun SportsAIProApp() {
                                         catch(_:Exception) { lineups=null }
                                         try { h2h=withContext(Dispatchers.IO){apiGet("/fixtures/h2h/"+match.homeId+"/"+match.awayId,apiKey).optJSONArray("data")} }
                                         catch(_:Exception) { h2h=null }
+                                        try { homeTeamData=withContext(Dispatchers.IO){apiGet("/teams/"+match.homeId,apiKey)} }
+                                        catch(_:Exception) { homeTeamData=null }
+                                        try { awayTeamData=withContext(Dispatchers.IO){apiGet("/teams/"+match.awayId,apiKey)} }
+                                        catch(_:Exception) { awayTeamData=null }
                                     }
                                 }
                             }
@@ -306,6 +312,14 @@ fun SportsAIProApp() {
                 Spacer(Modifier.height(16.dp))
                 Text("HISTORIAL ENTRE AMBOS",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
                 H2hSummary(selectedMatch!!.homeId,selectedMatch!!.awayId,h2h)
+                Spacer(Modifier.height(18.dp))
+                Text("MOTOR DE PREDICCIÓN",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
+                val modelInput=FootballFormEngine.build(homeTeamData,awayTeamData,selectedMatch!!.homeId,selectedMatch!!.awayId)
+                if(modelInput!=null) PredictionPanel(MarketEngine.calculate(modelInput),modelInput)
+                else {
+                    val samples=FootballFormEngine.sampleSizes(homeTeamData,awayTeamData,selectedMatch!!.homeId,selectedMatch!!.awayId)
+                    Text("Todavía no hay muestra suficiente de partidos finalizados para ambos equipos. Muestras disponibles: "+samples.first+" local y "+samples.second+" visitante. No se generan porcentajes sin datos suficientes.",color=Muted,fontSize=11.sp)
+                }
                 Spacer(Modifier.height(16.dp))
                 Text("ALINEACIONES",color=Mint,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.sp)
                 val lineupData=lineups?.optJSONObject("data")
@@ -317,7 +331,7 @@ fun SportsAIProApp() {
                 Text("Fuente: SportAPI · ID "+selectedMatch!!.id,color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=12.dp))
             }
         }},
-        confirmButton={TextButton(onClick={selectedMatch=null;detail=null;stats=null;events=null;lineups=null;h2h=null}){Text("CERRAR",color=Lime)}}
+        confirmButton={TextButton(onClick={selectedMatch=null;detail=null;stats=null;events=null;lineups=null;h2h=null;homeTeamData=null;awayTeamData=null}){Text("CERRAR",color=Lime)}}
     )
 }
 
@@ -335,6 +349,33 @@ private fun StatCompare(label:String,home:Double,away:Double,suffix:String="") {
             Box(Modifier.weight((home/total).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Lime))
             Box(Modifier.weight((away/total).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(Mint))
         }
+    }
+}
+
+@Composable
+private fun PredictionPanel(markets:List<MarketProbability>,input:MatchModelInput) {
+    Column(Modifier.fillMaxWidth().background(Panel2,RoundedCornerShape(14.dp)).padding(12.dp)) {
+        Text("ESTIMACIÓN 1X2",color=White,fontSize=10.sp,fontWeight=FontWeight.Bold)
+        val results=markets.filter { it.category=="Resultado" && it.market in listOf("Victoria local","Empate","Victoria visitante") }
+        results.forEach { MarketProbabilityRow(it.market,it.probability) }
+        Spacer(Modifier.height(10.dp))
+        Text("MERCADOS DE GOLES",color=White,fontSize=10.sp,fontWeight=FontWeight.Bold)
+        val goals=markets.filter { it.category=="Goles" && (it.market.startsWith("Más de") || it.market.startsWith("Ambos equipos")) }
+        goals.forEach { MarketProbabilityRow(it.market,it.probability) }
+        Spacer(Modifier.height(8.dp))
+        Text("Medias estimadas: local "+String.format(java.util.Locale.US,"%.2f",input.homeExpectedGoals)+" · visitante "+String.format(java.util.Locale.US,"%.2f",input.awayExpectedGoals),color=Lime,fontSize=10.sp,fontWeight=FontWeight.Bold)
+        Text("Modelo Poisson sobre partidos recientes finalizados, separando rendimiento en casa y fuera. Estimaciones estadísticas; no garantizan resultados.",color=Muted,fontSize=9.sp,modifier=Modifier.padding(top=6.dp))
+    }
+}
+
+@Composable
+private fun MarketProbabilityRow(label:String,probability:Double) {
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(label,color=White,fontSize=11.sp,modifier=Modifier.weight(1f))
+        Box(Modifier.width(90.dp).height(6.dp).clip(CircleShape).background(Panel)) {
+            Box(Modifier.fillMaxWidth(probability.toFloat().coerceIn(0f,1f)).fillMaxHeight().background(if(probability>=0.65)Lime else Mint))
+        }
+        Text(String.format(java.util.Locale.US,"%.1f%%",probability*100),color=Lime,fontSize=11.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.End,modifier=Modifier.width(54.dp))
     }
 }
 
