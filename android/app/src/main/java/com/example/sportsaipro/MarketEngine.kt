@@ -122,8 +122,8 @@ object MarketEngine {
             }
             val label = if (handicap > 0) "+$handicap" else handicap.toString()
             add("Hándicap europeo (3 vías)", "Local $label (resultado ajustado)", local)
-            add("Hándicap asiático (3 vías)", "Empate con hándicap $label", drawResult)
-            add("Hándicap asiático (3 vías)", "Visitante contra local $label", visitor)
+            add("Hándicap europeo (3 vías)", "Empate con hándicap $label", drawResult)
+            add("Hándicap europeo (3 vías)", "Visitante contra local $label", visitor)
         }
 
         for (halfLine in 1..11) {
