@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         brandRow.addView(label("AI",25f,lime,true))
         brandRow.addView(label("PRO",25f,mint,true))
         brandRow.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
-        brandRow.addView(label("5.0",15f,mint,true))
+        brandRow.addView(label("5.1.1",15f,mint,true))
         header.addView(brandRow)
         header.addView(label("CENTRO DE INTELIGENCIA FUTBOLÍSTICA",10f,muted,true).apply {
             letterSpacing=.14f; setPadding(0,dp(5),0,0)
@@ -233,6 +233,7 @@ class MainActivity : Activity() {
             }
         }
         page.addView(leagueSpinner,LinearLayout.LayoutParams(-1,dp(50)).apply { topMargin=dp(5); bottomMargin=dp(12) })
+        actionButton("ENTRAR EN MODO DEMO · SIN API",{ loadDemoMatches() })
         matchDate=field("Fecha YYYY-MM-DD",today())
         page.addView(matchDate)
         actionButton("ELEGIR FECHA EN EL CALENDARIO",{ chooseMatchDate() },true)
@@ -302,6 +303,27 @@ class MainActivity : Activity() {
         })
         page.addView(label("Las probabilidades son estimaciones, no garantías. Los datos oficiales dependen de la respuesta y cobertura de SportsAPI.",11f,Color.YELLOW).apply { setPadding(0,dp(12),0,0) })
         setContentView(scroll)
+    }
+
+    private fun loadDemoMatches() {
+        // Datos ficticios y claramente etiquetados: el modo DEMO no consulta la API.
+        sportSpinner.setSelection(0)
+        loadedMatches = listOf(
+            JSONObject().put("id",0).put("league_id",140).put("league_name","LaLiga · DEMO").put("home_team","Real Madrid").put("away_team","Sevilla").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T20:00:00+01:00"),
+            JSONObject().put("id",0).put("league_id",140).put("league_name","LaLiga · DEMO").put("home_team","Barcelona").put("away_team","Villarreal").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T18:00:00+01:00"),
+            JSONObject().put("id",0).put("league_id",39).put("league_name","Premier League · DEMO").put("home_team","Arsenal").put("away_team","Brighton").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T16:00:00+01:00"),
+            JSONObject().put("id",0).put("league_id",2).put("league_name","Champions League · DEMO").put("home_team","Bayern").put("away_team","Inter").put("home_score",JSONObject.NULL).put("away_score",JSONObject.NULL).put("status","NS").put("datetime",today()+"T21:00:00+01:00")
+        )
+        availableLeagueIds = listOf(null,140,39,2)
+        leagueSpinner.adapter = ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,
+            listOf("Todas las competiciones","LaLiga · DEMO","Premier League · DEMO","Champions League · DEMO"))
+        leagueSpinner.setSelection(0)
+        homeGoals.setText("1.6")
+        awayGoals.setText("1.1")
+        corners.setText("9.0")
+        cards.setText("4.0")
+        status.text = "MODO DEMO ACTIVO · Datos ficticios para probar filtros, tarjetas y análisis. No son partidos reales ni pronósticos actuales."
+        renderMatches("football")
     }
 
     private fun chooseMatchDate() {
@@ -755,7 +777,7 @@ class MainActivity : Activity() {
                         val awayId=item.optInt("away_id",0)
                         val fixtureId=item.optLong("id",0L)
                         if(homeId>0 && awayId>0) loadFootballTeamForm(home,away,homeId,awayId,fixtureId)
-                        else status.text="Partido seleccionado. La API no devolvió los identificadores necesarios para descargar la forma; puedes continuar con el análisis manual."
+                        else { homeGoals.setText("1.6"); awayGoals.setText("1.1"); corners.setText("9.0"); cards.setText("4.0"); status.text="PARTIDO DE DEMOSTRACIÓN · Se abrirá un análisis ilustrativo, sin conexión API."; analyzeManual() }
                     } else {
                         homeName.setText(home); awayName.setText(away)
                         status.text="Partido seleccionado: $home - $away. Ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
