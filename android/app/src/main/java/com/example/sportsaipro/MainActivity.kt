@@ -23,6 +23,8 @@ class MainActivity : Activity() {
     private lateinit var apiKey: EditText
     private lateinit var matchDate: EditText
     private lateinit var output: LinearLayout
+    private lateinit var learningPanel: LinearLayout
+    private lateinit var learning: LearningEngine
     private lateinit var status: TextView
     private lateinit var homeName: EditText
     private lateinit var awayName: EditText
@@ -38,6 +40,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        learning = LearningEngine(this)
         screen()
     }
 
@@ -78,6 +81,13 @@ class MainActivity : Activity() {
         status=label("El modo manual está disponible sin API.",13f,Color.YELLOW)
         status.setPadding(12,12,12,12); status.setBackgroundColor(panel); page.addView(status)
         output=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; page.addView(output)
+
+        heading("APRENDIZAJE DE LA IA")
+        page.addView(label("SportsAIPro guarda cada pronóstico y aprende de los resultados que confirmes. No se marcará ningún acierto automáticamente sin verificar el resultado real.",13f,Color.LTGRAY))
+        learningPanel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        page.addView(learningPanel)
+        button("ACTUALIZAR ESTADÍSTICAS DE APRENDIZAJE") { refreshLearningPanel() }
+        refreshLearningPanel()
 
         heading("PARTIDO EN DIRECTO · INTRODUCCIÓN MANUAL")
         page.addView(label("Registra el minuto, marcador y estadísticas actuales. No se consultan fuentes externas en este modo.",13f,Color.LTGRAY))
@@ -154,20 +164,65 @@ class MainActivity : Activity() {
                 textSize = 16f; setTextColor(green); setPadding(12, 12, 12, 12)
             })
 
+            val matchId = today() + "|" + home.lowercase(Locale.ROOT) + "|" + away.lowercase(Locale.ROOT)
             markets.groupBy { it.category }.forEach { (category, entries) ->
                 output.addView(TextView(this).apply {
                     text = category.uppercase(Locale.getDefault())
                     textSize = 17f; setTextColor(green); setPadding(8, 14, 8, 6)
                 })
                 entries.forEach { market ->
-                    output.addView(TextView(this).apply {
-                        text = market.market + "     " + pct(market.probability) +
-                            "\\n" + market.sourceNote
-                        textSize = 14f; setTextColor(Color.WHITE); setPadding(12, 10, 12, 10)
+                    val marketKey = category + "|" + market.market
+                    val calibrated = learning.calibratedProbability(marketKey, market.probability)
+                    val predictionId = learning.recordPrediction(
+                        matchId = matchId,
+                        market = marketKey,
+                        selection = market.market,
+                        probability = calibrated,
+                        source = "Poisson manual"
+                    )
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(12, 10, 12, 10)
                         setBackgroundColor(panel)
+                    }
+                    card.addView(TextView(this).apply {
+                        text = market.market + "     " + pct(calibrated) +
+                            if (calibrated != market.probability) " (calibrada)" else "" +
+                            "\\n" + market.sourceNote
+                        textSize = 14f; setTextColor(Color.WHITE)
                     })
+                    card.addView(TextView(this).apply {
+                        text = "Cuando termine el partido, confirma el resultado de este pronóstico:"
+                        textSize = 11f; setTextColor(Color.LTGRAY); setPadding(0, 6, 0, 4)
+                    })
+                    val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    actions.addView(Button(this@MainActivity).apply {
+                        text = "ACIERTO"
+                        setOnClickListener {
+                            if (learning.recordOutcome(predictionId, true, true)) {
+                                isEnabled = false
+                                status.text = "Acierto confirmado por el usuario."
+                                refreshLearningPanel()
+                            } else status.text = "Este pronóstico ya estaba resuelto."
+                        }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    actions.addView(Button(this@MainActivity).apply {
+                        text = "FALLO"
+                        setOnClickListener {
+                            if (learning.recordOutcome(predictionId, false, true)) {
+                                isEnabled = false
+                                status.text = "Fallo confirmado por el usuario."
+                                refreshLearningPanel()
+                            } else status.text = "Este pronóstico ya estaba resuelto."
+                        }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    card.addView(actions)
+                    val params = LinearLayout.LayoutParams(-1, -2)
+                    params.setMargins(0, 0, 0, 8)
+                    output.addView(card, params)
                 }
             }
+            refreshLearningPanel()
             output.addView(TextView(this).apply {
                 text = "IMPORTANTE: estimaciones Poisson calculadas exclusivamente con las medias introducidas. No proceden de estadísticas verificadas de estos equipos, no están calibradas con resultados históricos y no garantizan aciertos. Los mercados de tiros no se muestran si faltan sus medias."
                 textSize = 12f; setTextColor(Color.YELLOW); setPadding(8, 14, 8, 8)
@@ -175,6 +230,33 @@ class MainActivity : Activity() {
             status.text = "Análisis completado · ${markets.size} mercados calculados con datos manuales."
         } catch (_: Exception) {
             status.text = "Revisa los valores: goles 0–5, córners 0–20 y tarjetas 0–12."
+        }
+    }
+
+    private fun refreshLearningPanel() {
+        learningPanel.removeAllViews()
+        val stats = learning.stats()
+        val settled = stats.sumOf { it.settled }
+        val hits = stats.sumOf { it.hits }
+        val summary = if (settled == 0) {
+            "Todavía no hay resultados confirmados. Los pronósticos pendientes no cuentan como aciertos ni fallos."
+        } else {
+            "Pronósticos resueltos: $settled · Aciertos: $hits · Precisión observada: " + pct(hits.toDouble() / settled)
+        }
+        learningPanel.addView(TextView(this).apply {
+            text = summary
+            textSize = 14f; setTextColor(Color.WHITE); setPadding(12, 12, 12, 12)
+            setBackgroundColor(panel)
+        })
+        if (stats.isEmpty()) return
+        stats.forEach { item ->
+            learningPanel.addView(TextView(this).apply {
+                text = item.market + "\\nMuestra: " + item.settled +
+                    " · Aciertos: " + item.hits +
+                    " · Precisión: " + pct(item.observedAccuracy) +
+                    " · Prob. media pronosticada: " + pct(item.averagePredictedProbability)
+                textSize = 12f; setTextColor(Color.LTGRAY); setPadding(8, 8, 8, 8)
+            })
         }
     }
 
