@@ -184,7 +184,7 @@ fun SportsAIProApp() {
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=15.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     LeagueChip("TODAS",selectedLeague==null) { selectedLeague=null }
-                    leagues.forEach { league -> LeagueChip(league.name,selectedLeague==league.id) { selectedLeague=league.id } }
+                    leagues.forEach { league -> LeagueChip(league.country+" · "+league.name,selectedLeague==league.id) { selectedLeague=league.id } }
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
