@@ -3,6 +3,8 @@ package com.example.sportsaipro
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Color
 import android.widget.*
 import android.text.InputType
@@ -22,6 +24,16 @@ class MainActivity : Activity() {
     private val panel = Color.rgb(24,35,54)
     private val green = Color.rgb(61,220,151)
     private val network = Executors.newSingleThreadExecutor()
+    private val liveHandler = Handler(Looper.getMainLooper())
+    @Volatile private var liveAutoRefresh = false
+    @Volatile private var liveRequestRunning = false
+    private val liveRefreshTask = object : Runnable {
+        override fun run() {
+            if (!liveAutoRefresh) return
+            if (!liveRequestRunning) loadMatches(true)
+            liveHandler.postDelayed(this, 60_000L)
+        }
+    }
     private lateinit var apiKey: EditText
     private lateinit var matchDate: EditText
     private lateinit var sportSpinner: Spinner
@@ -51,6 +63,29 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         learning = LearningEngine(this)
         screen()
+    }
+
+    override fun onPause() {
+        liveHandler.removeCallbacks(liveRefreshTask)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (liveAutoRefresh) liveHandler.postDelayed(liveRefreshTask, 60_000L)
+    }
+
+    private fun startLiveAutoRefresh() {
+        liveAutoRefresh = true
+        liveHandler.removeCallbacks(liveRefreshTask)
+        liveHandler.postDelayed(liveRefreshTask, 60_000L)
+        loadMatches(true)
+    }
+
+    private fun stopLiveAutoRefresh() {
+        liveAutoRefresh = false
+        liveHandler.removeCallbacks(liveRefreshTask)
+        status.text = "Actualización automática en directo detenida."
     }
 
     private fun screen() {
@@ -109,7 +144,8 @@ class MainActivity : Activity() {
         page.addView(matchDate)
         button("ABRIR CALENDARIO Y ELEGIR FECHA") { chooseMatchDate() }
         button("CARGAR PARTIDOS DE LA FECHA") { loadMatches(false) }
-        button("PARTIDOS EN DIRECTO") { loadMatches(true) }
+        button("PARTIDOS EN DIRECTO · ACTIVAR ACTUALIZACIÓN AUTOMÁTICA") { startLiveAutoRefresh() }
+        button("DETENER ACTUALIZACIÓN AUTOMÁTICA") { stopLiveAutoRefresh() }
 
         heading("ANÁLISIS MANUAL")
         page.addView(label("Elige un partido del calendario para descargar la forma reciente de ambos equipos y calcular mercados con datos reales disponibles. El modo manual sigue disponible.",13f,Color.LTGRAY))
@@ -414,7 +450,7 @@ class MainActivity : Activity() {
                     val leagues=listOf("Todas las ligas")+matches.map { matchLeague(it) }.distinct().sorted()
                     leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,leagues)
                     renderMatches(sport)
-                    status.text=(if(liveOnly) "En directo" else "Calendario cargado")+" · "+matches.size+" partidos · "+sportSpinner.selectedItem
+                    status.text=(if(liveOnly) "En directo · actualización automática cada 60 s" else "Calendario cargado")+" · "+matches.size+" partidos · "+sportSpinner.selectedItem
                 }
             } catch(e:Exception) {
                 runOnUiThread { status.text="Error SportsAPI: "+(e.message ?: "conexión fallida") }
