@@ -275,18 +275,22 @@ fun SportsAIProApp() {
         }
     }
 
-    if(showKey) AlertDialog(onDismissRequest={if(apiKey.isNotBlank())showKey=false},containerColor=Panel,
+    if(showKey) AlertDialog(onDismissRequest={showKey=false},containerColor=Panel,
         title={Text("Conectar SportAPI",color=White,fontWeight=FontWeight.Bold)},
         text={Column {
-            Text("Introduce tu clave una sola vez. Se guardará en el almacenamiento privado de esta aplicación.",color=Muted,fontSize=13.sp)
+            Text("Puedes conectar SportAPI o continuar sin clave en modo DEMO. En DEMO los partidos y estadísticas son simulados.",color=Muted,fontSize=13.sp)
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(value=keyDraft,onValueChange={keyDraft=it},label={Text("Clave API")},singleLine=true,
+            OutlinedTextField(value=keyDraft,onValueChange={keyDraft=it},label={Text("Clave API (opcional)")},singleLine=true,
                 colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Lime,focusedLabelColor=Lime,cursorColor=Lime))
         }},
         confirmButton={Button(onClick={
-            apiKey=keyDraft.trim(); prefs.edit().putString("api_key",apiKey).apply(); showKey=false; loadLeagues(); loadFixtures()
+            apiKey=keyDraft.trim(); prefs.edit().putString("api_key",apiKey).apply(); showKey=false
+            if(apiKey.isBlank()) { demoMode=true; loadLeagues(); loadFixtures() } else { demoMode=false; loadLeagues(); loadFixtures() }
         },colors=ButtonDefaults.buttonColors(containerColor=Lime)){Text("GUARDAR Y CONECTAR",color=Ink)}},
-        dismissButton={if(apiKey.isNotBlank())TextButton(onClick={showKey=false}){Text("CANCELAR",color=Muted)}}
+        dismissButton={TextButton(onClick={
+            apiKey=""; keyDraft=""; prefs.edit().remove("api_key").apply()
+            demoMode=true; showKey=false; loadLeagues(); loadFixtures()
+        }){Text("CONTINUAR EN MODO DEMO",color=Lime)}}
     )
 
     if(selectedMatch!=null) AlertDialog(onDismissRequest={selectedMatch=null;detail=null},containerColor=Panel,
