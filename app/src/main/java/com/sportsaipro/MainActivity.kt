@@ -1,0 +1,292 @@
+package com.sportsaipro
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+
+private val Ink = Color(0xFF080D17)
+private val Panel = Color(0xFF151F30)
+private val Panel2 = Color(0xFF1D2A3E)
+private val Lime = Color(0xFFB7FF2A)
+private val Mint = Color(0xFF45D6A0)
+private val Muted = Color(0xFF9BA9BA)
+private val White = Color(0xFFF4F7FA)
+
+data class MatchItem(val id:Int,val leagueId:Int,val league:String,val home:String,val away:String,val hs:String,val ascore:String,val status:String,val minute:String,val kickoff:String)
+data class LeagueItem(val id:Int,val name:String,val country:String)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); setContent { SportsAIProApp() } }
+}
+
+@Composable
+fun SportsAIProApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("sportsaipro_private", android.content.Context.MODE_PRIVATE) }
+    var apiKey by remember { mutableStateOf(prefs.getString("api_key","") ?: "") }
+    var keyDraft by remember { mutableStateOf(apiKey) }
+    var showKey by remember { mutableStateOf(apiKey.isBlank()) }
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var matches by remember { mutableStateOf(listOf<MatchItem>()) }
+    var leagues by remember { mutableStateOf(listOf<LeagueItem>()) }
+    var selectedLeague by remember { mutableStateOf<Int?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
+    var selectedMatch by remember { mutableStateOf<MatchItem?>(null) }
+    var tab by remember { mutableStateOf("PARTIDOS") }
+    val scope = rememberCoroutineScope()
+
+    fun loadFixtures() {
+        if (apiKey.isBlank()) { showKey = true; return }
+        scope.launch {
+            loading = true; error = ""
+            try {
+                val json = withContext(Dispatchers.IO) { apiGet("/fixtures/date/" + date.toString(), apiKey) }
+                val array = json.optJSONArray("data") ?: JSONArray()
+                val list = mutableListOf<MatchItem>()
+                for (i in 0 until array.length()) {
+                    val o = array.optJSONObject(i) ?: continue
+                    list.add(MatchItem(o.optInt("id"),o.optInt("league_id"),o.optString("league_name","Competición"),
+                        o.optString("home_team","Local"),o.optString("away_team","Visitante"),
+                        if(o.isNull("home_score")) "–" else o.optString("home_score"),
+                        if(o.isNull("away_score")) "–" else o.optString("away_score"),
+                        o.optString("status","Scheduled"),o.optString("minute",""),o.optString("datetime","")))
+                }
+                matches = list
+                if(list.isEmpty()) error = "No hay partidos disponibles para esta fecha."
+            } catch(e:Exception) { error = friendlyError(e) }
+            loading = false
+        }
+    }
+
+    fun loadLeagues() {
+        if(apiKey.isBlank()) { showKey = true; return }
+        scope.launch {
+            try {
+                val json = withContext(Dispatchers.IO) { apiGet("/leagues",apiKey) }
+                val root = json.optJSONArray("data") ?: JSONArray()
+                val list = mutableListOf<LeagueItem>()
+                for(i in 0 until root.length()) {
+                    val country = root.optJSONObject(i) ?: continue
+                    val countryName = country.optString("country","Otras")
+                    val arr = country.optJSONArray("leagues") ?: JSONArray()
+                    for(j in 0 until arr.length()) {
+                        val league = arr.optJSONObject(j) ?: continue
+                        if(league.optBoolean("has_fixtures",true)) list.add(LeagueItem(league.optInt("id"),league.optString("name"),countryName))
+                    }
+                }
+                leagues = list.sortedWith(compareBy({it.country},{it.name}))
+            } catch(e:Exception) { error = friendlyError(e) }
+        }
+    }
+
+    LaunchedEffect(apiKey) { if(apiKey.isNotBlank()) { loadLeagues(); loadFixtures() } }
+
+    MaterialTheme(colorScheme = darkColorScheme(background=Ink,surface=Panel,primary=Lime,onPrimary=Ink,onBackground=White,onSurface=White,secondary=Mint)) {
+        Column(Modifier.fillMaxSize().background(Ink)) {
+            Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("SPORTS",color=White,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=3.sp)
+                    Text("AI PRO",color=Lime,fontSize=29.sp,fontWeight=FontWeight.Black,letterSpacing=1.sp)
+                }
+                Column(horizontalAlignment=Alignment.End) {
+                    Text("FÚTBOL · ANALÍTICA",color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    Text("VERSIÓN 5.0",color=Muted,fontSize=11.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Surface(color=Panel2,shape=CircleShape,modifier=Modifier.size(44.dp).clickable { keyDraft=apiKey; showKey=true }) {
+                    Box(contentAlignment=Alignment.Center) { Text("⚙",color=Lime,fontSize=22.sp) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                listOf("PARTIDOS","EN DIRECTO","ANÁLISIS").forEach { label ->
+                    val active=tab==label
+                    Surface(color=if(active)Lime else Panel,shape=RoundedCornerShape(12.dp),modifier=Modifier.weight(1f).clickable { tab=label }) {
+                        Text(label,color=if(active)Ink else Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,modifier=Modifier.padding(vertical=13.dp))
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).padding(top=18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("CENTRO DE PARTIDOS",color=White,fontSize=18.sp,fontWeight=FontWeight.Bold)
+                        Text("Selecciona fecha y competición",color=Muted,fontSize=12.sp)
+                    }
+                    Surface(color=Panel2,shape=RoundedCornerShape(12.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(horizontal=8.dp,vertical=5.dp)) {
+                            Text("‹",color=Lime,fontSize=24.sp,modifier=Modifier.clickable { date=date.minusDays(1); loadFixtures() }.padding(horizontal=8.dp))
+                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                Text(date.dayOfMonth.toString(),color=White,fontSize=18.sp,fontWeight=FontWeight.Bold)
+                                Text(date.month.name.take(3),color=Muted,fontSize=9.sp)
+                            }
+                            Text("›",color=Lime,fontSize=24.sp,modifier=Modifier.clickable { date=date.plusDays(1); loadFixtures() }.padding(horizontal=8.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(15.dp))
+                Text("COMPETICIONES",color=Mint,fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp,modifier=Modifier.padding(horizontal=18.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=15.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    LeagueChip("TODAS",selectedLeague==null) { selectedLeague=null }
+                    leagues.forEach { league -> LeagueChip(league.name,selectedLeague==league.id) { selectedLeague=league.id } }
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text(if(tab=="EN DIRECTO") "AHORA EN JUEGO" else if(tab=="ANÁLISIS") "PARTIDOS PARA ANALIZAR" else "AGENDA DE PARTIDOS",color=White,fontSize=16.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                    Text(matches.count { selectedLeague==null || it.leagueId==selectedLeague }.toString()+" PARTIDOS",color=Lime,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                when {
+                    loading -> Box(Modifier.fillMaxWidth().padding(35.dp),contentAlignment=Alignment.Center) { CircularProgressIndicator(color=Lime) }
+                    error.isNotBlank() -> Surface(color=Panel,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+                        Column(Modifier.padding(18.dp)) {
+                            Text("No se pudieron cargar los datos",color=Lime,fontWeight=FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp)); Text(error,color=Muted,fontSize=13.sp)
+                            Spacer(Modifier.height(12.dp)); Button(onClick={loadLeagues();loadFixtures()},colors=ButtonDefaults.buttonColors(containerColor=Lime)) { Text("REINTENTAR",color=Ink) }
+                        }
+                    }
+                    else -> {
+                        val visible=matches.filter { (selectedLeague==null || it.leagueId==selectedLeague) && (tab!="EN DIRECTO" || it.status.equals("LIVE",true)) }
+                        if(visible.isEmpty()) Box(Modifier.fillMaxWidth().padding(30.dp),contentAlignment=Alignment.Center) {
+                            Text(if(tab=="EN DIRECTO") "No hay encuentros en directo ahora mismo." else "No hay partidos para los filtros seleccionados.",color=Muted)
+                        } else LazyColumn(contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            items(visible,key={it.id}) { match ->
+                                MatchCard(match) {
+                                    selectedMatch=match; detail=null
+                                    scope.launch { try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} } catch(e:Exception){error=friendlyError(e)} }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Panel).padding(vertical=13.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
+                Text("⚽ PARTIDOS",color=Lime,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                Text("📊 ESTADÍSTICAS",color=Muted,fontSize=10.sp)
+                Text("✦ IA PREDICTIVA",color=Muted,fontSize=10.sp)
+            }
+        }
+    }
+
+    if(showKey) AlertDialog(onDismissRequest={if(apiKey.isNotBlank())showKey=false},containerColor=Panel,
+        title={Text("Conectar SportAPI",color=White,fontWeight=FontWeight.Bold)},
+        text={Column {
+            Text("Introduce tu clave una sola vez. Se guardará en el almacenamiento privado de esta aplicación.",color=Muted,fontSize=13.sp)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(value=keyDraft,onValueChange={keyDraft=it},label={Text("Clave API")},singleLine=true,
+                colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Lime,focusedLabelColor=Lime,cursorColor=Lime))
+        }},
+        confirmButton={Button(onClick={
+            apiKey=keyDraft.trim(); prefs.edit().putString("api_key",apiKey).apply(); showKey=false; loadLeagues(); loadFixtures()
+        },colors=ButtonDefaults.buttonColors(containerColor=Lime)){Text("GUARDAR Y CONECTAR",color=Ink)}},
+        dismissButton={if(apiKey.isNotBlank())TextButton(onClick={showKey=false}){Text("CANCELAR",color=Muted)}}
+    )
+
+    if(selectedMatch!=null) AlertDialog(onDismissRequest={selectedMatch=null;detail=null},containerColor=Panel,
+        title={Text(selectedMatch!!.home+"  vs  "+selectedMatch!!.away,color=White,fontWeight=FontWeight.Bold)},
+        text={Column {
+            Text(selectedMatch!!.hs+"  –  "+selectedMatch!!.ascore,color=Lime,fontSize=30.sp,fontWeight=FontWeight.Black)
+            Text(selectedMatch!!.league,color=Mint,fontSize=12.sp)
+            Spacer(Modifier.height(10.dp))
+            val fixture=detail?.optJSONObject("fixture")
+            if(fixture==null) Text("Cargando ficha del encuentro…",color=Muted)
+            else {
+                Text("Estado: "+fixture.optString("status",selectedMatch!!.status),color=White)
+                Text("Fecha: "+fixture.optString("datetime",selectedMatch!!.kickoff),color=Muted)
+                Text("ID: "+selectedMatch!!.id,color=Muted,fontSize=11.sp)
+                Text("Las estadísticas avanzadas dependen de la cobertura disponible para esta competición.",color=Muted,fontSize=12.sp)
+            }
+        }},
+        confirmButton={TextButton(onClick={selectedMatch=null;detail=null}){Text("CERRAR",color=Lime)}}
+    )
+}
+
+@Composable
+private fun LeagueChip(label:String,selected:Boolean,onClick:()->Unit) {
+    Surface(color=if(selected)Lime else Panel2,shape=RoundedCornerShape(20.dp),modifier=Modifier.clickable(onClick=onClick)) {
+        Text(label,color=if(selected)Ink else White,fontSize=11.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(horizontal=14.dp,vertical=10.dp))
+    }
+}
+
+@Composable
+private fun MatchCard(match:MatchItem,onClick:()->Unit) {
+    val live=match.status.equals("LIVE",true)
+    Surface(color=Panel,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)) {
+        Column(Modifier.padding(15.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(match.league.uppercase(),color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                if(live) Surface(color=Color(0xFF54252B),shape=CircleShape){Text("● EN DIRECTO "+match.minute,color=Color(0xFFFF7777),fontSize=9.sp,modifier=Modifier.padding(horizontal=9.dp,vertical=5.dp))}
+                else Text(match.status,color=Muted,fontSize=9.sp)
+            }
+            Spacer(Modifier.height(13.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(match.home,color=White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+                    Spacer(Modifier.height(9.dp))
+                    Text(match.away,color=White,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+                }
+                Column(horizontalAlignment=Alignment.End) {
+                    Text(match.hs,color=if(live)Lime else White,fontSize=21.sp,fontWeight=FontWeight.Black)
+                    Spacer(Modifier.height(3.dp))
+                    Text(match.ascore,color=if(live)Lime else White,fontSize=21.sp,fontWeight=FontWeight.Black)
+                }
+                Spacer(Modifier.width(14.dp))
+                Surface(color=Panel2,shape=RoundedCornerShape(10.dp)){Text("›",color=Lime,fontSize=24.sp,modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp))}
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("VER FICHA DEL PARTIDO  →",color=Lime,fontSize=9.sp,fontWeight=FontWeight.Bold)
+        }
+    }
+}
+
+private fun apiGet(path:String,key:String):JSONObject {
+    val c=URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection
+    c.requestMethod="GET"; c.connectTimeout=12000; c.readTimeout=12000
+    c.setRequestProperty("X-Api-Key",key); c.setRequestProperty("Accept","application/json")
+    try {
+        val code=c.responseCode
+        val stream=if(code in 200..299)c.inputStream else c.errorStream
+        val body=stream.bufferedReader().use{it.readText()}
+        if(code !in 200..299) throw IllegalStateException(when(code) {
+            401 -> "SportAPI rechazó la clave (401). Comprueba que sea válida y esté activa."
+            429 -> "Se alcanzó el límite de peticiones de SportAPI (429)."
+            else -> "SportAPI respondió con error HTTP "+code+": "+body
+        })
+        val json=JSONObject(body)
+        if(!json.optBoolean("success",true))throw IllegalStateException(json.optString("error","Respuesta no válida de SportAPI"))
+        return json
+    } finally { c.disconnect() }
+}
+
+private fun friendlyError(e:Exception):String=when(e) {
+    is java.net.UnknownHostException -> "No hay conexión a Internet. Comprueba los datos móviles o el Wi‑Fi."
+    is java.net.SocketTimeoutException -> "SportAPI está tardando demasiado. Inténtalo de nuevo."
+    else -> e.message ?: "Error desconocido al conectar con SportAPI."
+}
