@@ -118,7 +118,7 @@ class MainActivity : Activity() {
             setPadding(14,8,14,8); setBackgroundColor(panel)
             val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,4,0,8); layoutParams=p
         }
-        fun heading(value: String) { page.addView(label(value,19f,green)) }        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
+        fun heading(value: String) { page.addView(label(value,19f,green)) }\n        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
         page.addView(label("SPORTSAIPRO 4.4",29f,green))
         page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
@@ -356,7 +356,7 @@ class MainActivity : Activity() {
                         setOnClickListener {
                             if (learning.recordOutcome(predictionId, true, true)) {
                                 isEnabled = false
-                                status.text = "Acierto confirmado por el usuario."                                refreshLearningPanel()
+                                status.text = "Acierto confirmado por el usuario."
                             } else status.text = "Este pronóstico ya estaba resuelto."
                         }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -825,6 +825,24 @@ class MainActivity : Activity() {
                 runOnUiThread { status.text="No se pudo descargar la forma de los equipos: ${e.message ?: "error de conexión"}." }
             }
         }
+    }
+
+    private fun cachedHistoricalRequest(path:String,key:String):JSONObject {
+        val prefs=getPreferences(0)
+        val cacheKey="api_cache_"+key.hashCode()+"_"+path.hashCode()
+        val cached=prefs.getString(cacheKey,null)
+        if(cached!=null) {
+            try {
+                val wrapper=JSONObject(cached)
+                val savedAt=wrapper.optLong("saved_at",0L)
+                if(System.currentTimeMillis()-savedAt < 6*60*60*1000L) return JSONObject(wrapper.getString("body"))
+            } catch(_:Exception) { }
+        }
+        val fresh=request(path,key)
+        try {
+            prefs.edit().putString(cacheKey,JSONObject().put("saved_at",System.currentTimeMillis()).put("body",fresh.toString()).toString()).apply()
+        } catch(_:Exception) { }
+        return fresh
     }
 
     private fun request(path:String,key:String,sport:String="football"):JSONObject {
