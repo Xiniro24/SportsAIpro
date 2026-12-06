@@ -1,0 +1,118 @@
+package com.example.sportsaipro
+
+import kotlin.math.exp
+
+/**
+ * Market probability engine.
+ * Probabilities are conditional on expected values supplied by a data provider/model.
+ * They are estimates, not bookmaker prices or guarantees.
+ */
+data class MarketProbability(
+    val category: String,
+    val market: String,
+    val probability: Double,
+    val confidence: String,
+    val sourceNote: String
+)
+
+data class MatchModelInput(
+    val homeExpectedGoals: Double,
+    val awayExpectedGoals: Double,
+    val expectedCorners: Double? = null,
+    val expectedCards: Double? = null,
+    val expectedHomeShots: Double? = null,
+    val expectedAwayShots: Double? = null,
+    val expectedHomeShotsOnTarget: Double? = null,
+    val expectedAwayShotsOnTarget: Double? = null
+)
+
+object MarketEngine {
+    private const val MAX_GOALS = 12
+
+    private fun poisson(lambda: Double): DoubleArray {
+        val safe = lambda.coerceIn(0.0, 12.0)
+        val p = DoubleArray(MAX_GOALS + 1)
+        p[0] = exp(-safe)
+        for (i in 1..MAX_GOALS) p[i] = p[i - 1] * safe / i
+        val sum = p.sum()
+        return if (sum > 0.0) DoubleArray(p.size) { p[it] / sum } else p
+    }
+
+    private fun overFromDistribution(p: DoubleArray, line: Int): Double =
+        p.indices.filter { it >= line }.sumOf { p[it] }.coerceIn(0.0, 1.0)
+
+    private fun confidence(input: MatchModelInput): String {
+        val values = listOfNotNull(input.expectedCorners, input.expectedCards,
+            input.expectedHomeShots, input.expectedAwayShots,
+            input.expectedHomeShotsOnTarget, input.expectedAwayShotsOnTarget)
+        return when {
+            values.size >= 5 -> "Datos amplios (pendiente de calibración)"
+            values.size >= 2 -> "Datos parciales"
+            else -> "Baja: solo medias esperadas"
+        }
+    }
+
+    fun calculate(input: MatchModelInput): List<MarketProbability> {
+        val home = poisson(input.homeExpectedGoals)
+        val away = poisson(input.awayExpectedGoals)
+        val total = DoubleArray(MAX_GOALS * 2 + 1)
+        var homeWin = 0.0
+        var draw = 0.0
+        var awayWin = 0.0
+        var btts = 0.0
+
+        for (h in home.indices) for (a in away.indices) {
+            val probability = home[h] * away[a]
+            total[h + a] += probability
+            when {
+                h > a -> homeWin += probability
+                h == a -> draw += probability
+                else -> awayWin += probability
+            }
+            if (h > 0 && a > 0) btts += probability
+        }
+
+        val confidence = confidence(input)
+        val result = mutableListOf<MarketProbability>()
+        fun add(category: String, market: String, probability: Double, note: String = "Estimación del modelo") {
+            result += MarketProbability(category, market, probability.coerceIn(0.0, 1.0), confidence, note)
+        }
+
+        add("Resultado", "Victoria local", homeWin)
+        add("Resultado", "Empate", draw)
+        add("Resultado", "Victoria visitante", awayWin)
+        add("Resultado", "Local o empate (1X)", homeWin + draw)
+        add("Resultado", "Empate o visitante (X2)", draw + awayWin)
+        add("Resultado", "Local o visitante (12)", homeWin + awayWin)
+        add("Goles", "Ambos equipos marcan - Sí", btts)
+        add("Goles", "Ambos equipos marcan - No", 1.0 - btts)
+
+        for (halfLine in 1..11) {
+            val threshold = halfLine / 2.0
+            val integerLine = kotlin.math.floor(threshold).toInt() + 1
+            val over = total.indices.filter { it >= integerLine }.sumOf { total[it] }.coerceIn(0.0, 1.0)
+            val label = String.format(java.util.Locale.US, "%.1f", threshold)
+            add("Goles", "Más de $label goles", over)
+            add("Goles", "Menos de $label goles", 1.0 - over)
+        }
+
+        fun addCountMarkets(category: String, mean: Double?, thresholds: List<Double>) {
+            if (mean == null || mean !in 0.0..40.0) return
+            val distribution = poisson(mean)
+            thresholds.forEach { line ->
+                val over = overFromDistribution(distribution, kotlin.math.floor(line).toInt() + 1)
+                val label = String.format(java.util.Locale.US, "%.1f", line)
+                add(category, "Más de $label", over, "Media esperada introducida/proporcionada: $mean")
+                add(category, "Menos de $label", 1.0 - over, "Media esperada introducida/proporcionada: $mean")
+            }
+        }
+        addCountMarkets("Córners", input.expectedCorners, listOf(5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5))
+        addCountMarkets("Tarjetas", input.expectedCards, listOf(1.5, 2.5, 3.5, 4.5, 5.5, 6.5))
+        addCountMarkets("Tiros totales", input.expectedHomeShots?.plus(input.expectedAwayShots ?: 0.0),
+            listOf(15.5, 17.5, 19.5, 21.5, 23.5, 25.5, 27.5))
+        addCountMarkets("Tiros a puerta", input.expectedHomeShotsOnTarget?.plus(input.expectedAwayShotsOnTarget ?: 0.0),
+            listOf(3.5, 5.5, 7.5, 9.5, 11.5, 13.5))
+
+        return result
+    }
+}
