@@ -451,30 +451,104 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun firstText(obj:JSONObject?, vararg keys:String):String? {
+        if(obj==null) return null
+        for(key in keys) {
+            val value=obj.opt(key) ?: continue
+            if(value==JSONObject.NULL) continue
+            val text=when(value) {
+                is JSONObject -> firstText(value,"name","displayName","title","shortName","value")
+                is JSONArray -> null
+                else -> value.toString().trim()
+            }
+            if(!text.isNullOrBlank() && text!="null" && text!="undefined") return text
+        }
+        return null
+    }
+
+    private fun nestedObject(obj:JSONObject?, vararg keys:String):JSONObject? {
+        if(obj==null) return null
+        for(key in keys) obj.optJSONObject(key)?.let { return it }
+        return null
+    }
+
+    private fun countryId(item:JSONObject):Int {
+        val country=nestedObject(item,"country","category")
+        return item.optInt("countryId",item.optInt("country_id",
+            country?.optInt("id",country?.optInt("countryId",0) ?: 0) ?: 0))
+    }
+
+    private fun competitionId(item:JSONObject):Int {
+        val tournament=nestedObject(item,"tournament","uniqueTournament","competition")
+        return item.optInt("id",item.optInt("competitionId",
+            item.optInt("competition_id",tournament?.optInt("id",0) ?: 0)))
+    }
+
+    private fun competitionName(item:JSONObject):String {
+        val tournament=nestedObject(item,"uniqueTournament","tournament","competition")
+        return firstText(item,"name","competitionName","competition_name","displayName","title","shortName")
+            ?: firstText(tournament,"name","displayName","title","shortName")
+            ?: "Competición #"+(competitionId(item).takeIf { it>0 } ?: "sin ID")
+    }
+
+    private fun competitionCountry(item:JSONObject):String? {
+        val country=nestedObject(item,"country","category")
+        return firstText(item,"countryName","country_name","country")
+            ?: firstText(country,"name","displayName","title")
+            ?: countryNames[countryId(item)]
+    }
+
+    private fun leagueSpinnerAdapter(labels:List<String>):ArrayAdapter<String> {
+        return object: ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,labels) {
+            private fun styled(position:Int, convert:android.view.View?):android.view.View {
+                val view=(convert as? TextView) ?: TextView(this@MainActivity)
+                view.text=getItem(position) ?: ""
+                view.setTextColor(Color.WHITE)
+                view.textSize=15f
+                view.setPadding(18,14,18,14)
+                view.setBackgroundColor(panel)
+                view.maxLines=2
+                return view
+            }
+            override fun getView(position:Int, convertView:android.view.View?, parent:android.view.ViewGroup):android.view.View =
+                styled(position,convertView)
+            override fun getDropDownView(position:Int, convertView:android.view.View?, parent:android.view.ViewGroup):android.view.View =
+                styled(position,convertView)
+        }.also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    }
+
     private fun loadLeagueCatalog(key:String) {
-        status.text="Descargando catálogo oficial de países y competiciones..."
+        runOnUiThread { status.text="Descargando catálogo oficial de países y competiciones..." }
         network.execute {
             try {
                 val countriesJson=request("/countries",key)
                 val competitionsJson=request("/competitions",key)
-                val countriesArray=countriesJson.optJSONArray("countries") ?: countriesJson.optJSONArray("data") ?: JSONArray()
-                val competitionsArray=competitionsJson.optJSONArray("competitions") ?: competitionsJson.optJSONArray("data") ?: JSONArray()
+                fun arrayFrom(json:JSONObject,vararg keys:String):JSONArray {
+                    for(keyName in keys) json.optJSONArray(keyName)?.let { return it }
+                    val data=json.optJSONObject("data")
+                    if(data!=null) for(keyName in keys) data.optJSONArray(keyName)?.let { return it }
+                    return json.optJSONArray("data") ?: JSONArray()
+                }
+                val countriesArray=arrayFrom(countriesJson,"countries","items","results")
+                val competitionsArray=arrayFrom(competitionsJson,"competitions","leagues","items","results")
                 val countries=LinkedHashMap<Int,String>()
                 for(i in 0 until countriesArray.length()) {
                     val item=countriesArray.optJSONObject(i) ?: continue
                     val id=item.optInt("id",item.optInt("countryId",0))
-                    val name=item.optString("name",item.optString("country",""))
-                    if(id>0 && name.isNotBlank()) countries[id]=name
+                    val name=firstText(item,"name","countryName","displayName","title")
+                    if(id>0 && !name.isNullOrBlank()) countries[id]=name
                 }
                 val competitions=ArrayList<JSONObject>()
                 for(i in 0 until competitionsArray.length()) competitionsArray.optJSONObject(i)?.let { competitions.add(it) }
                 runOnUiThread {
                     countryNames=countries
-                    leagueCatalog=competitions.sortedBy { it.optString("name","").lowercase(Locale.ROOT) }
+                    leagueCatalog=competitions.distinctBy { competitionId(it).toString()+"|"+competitionName(it) }
+                        .sortedWith(compareBy<JSONObject>({ competitionCountry(it) ?: "ZZZ" },{ competitionName(it) }))
                     catalogReady=leagueCatalog.isNotEmpty()
-                    countrySpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todos los países")+countries.values.distinct().sorted())
+                    val countryLabels=listOf("Todos los países")+countries.values.distinct().sorted()
+                    countrySpinner.adapter=leagueSpinnerAdapter(countryLabels)
                     populateLeagueSpinner()
-                    status.text=if(catalogReady) "Catálogo cargado desde SportsAPI Pro: "+leagueCatalog.size+" competiciones · "+countries.size+" países." else "La conexión responde, pero no se ha recibido un catálogo de competiciones."
+                    status.text=if(catalogReady) "Catálogo cargado: "+leagueCatalog.size+" competiciones · "+countries.size+" países. Selecciona país y liga." else "La API respondió, pero no devolvió competiciones reconocibles. Revisa el plan y la respuesta del proveedor."
                 }
             } catch(e:Exception) {
                 runOnUiThread { status.text="Error descargando ligas: "+(e.message ?: "error desconocido") }
@@ -486,17 +560,14 @@ class MainActivity : Activity() {
         if(!::leagueSpinner.isInitialized || !::countrySpinner.isInitialized) return
         val selected=countrySpinner.selectedItem?.toString() ?: "Todos los países"
         val filtered=leagueCatalog.filter { item ->
-            val countryId=item.optInt("countryId",item.optInt("country_id",item.optJSONObject("country")?.optInt("id",0) ?: 0))
-            selected=="Todos los países" || countryNames[countryId]==selected
+            selected=="Todos los países" || competitionCountry(item)==selected
         }
-        availableLeagueIds=listOf(null)+filtered.map { item -> item.optInt("id",item.optInt("competitionId",0)).takeIf { it>0 } }
-        val labels=listOf("Todas las competiciones")+filtered.map { item ->
-            val countryId=item.optInt("countryId",item.optInt("country_id",item.optJSONObject("country")?.optInt("id",0) ?: 0))
-            val country=countryNames[countryId]
-            val name=item.optString("name",item.optString("competition","Competición"))
-            if(country.isNullOrBlank()) name else country+" · "+name
+        availableLeagueIds=listOf(null)+filtered.map { item -> competitionId(item).takeIf { it>0 } }
+        val labels=listOf("Todas las competiciones ("+filtered.size+")")+filtered.map { item ->
+            val country=competitionCountry(item) ?: "Internacional"
+            country+"  |  "+competitionName(item)
         }
-        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
+        leagueSpinner.adapter=leagueSpinnerAdapter(labels)
     }
     private fun loadMatches(liveOnly:Boolean) {
         val key=apiKey.text.toString().trim()
