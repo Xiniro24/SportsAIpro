@@ -35,8 +35,7 @@ class MainActivity : Activity() {
             liveHandler.postDelayed(this, 60_000L)
         }
     }
-    private lateinit var apiKey: EditText
-    private lateinit var apiKey: EditText // Compatibilidad interna; ya no se solicita ni se utiliza para cargar el calendario.\n    private lateinit var matchDate: EditText
+    private lateinit var apiKey: EditText // Compatibilidad interna; ya no se solicita en pantalla.\n    private lateinit var matchDate: EditText
     private lateinit var sportSpinner: Spinner
     private lateinit var leagueSpinner: Spinner
     private var loadedMatches: List<JSONObject> = emptyList()
@@ -235,7 +234,7 @@ class MainActivity : Activity() {
             }
         }
         page.addView(leagueSpinner,LinearLayout.LayoutParams(-1,dp(50)).apply { topMargin=dp(5); bottomMargin=dp(12) })
-        actionButton("ENTRAR EN MODO DEMO · SIN API",{ loadDemoMatches() })
+
         matchDate=field("Fecha YYYY-MM-DD",today())
         page.addView(matchDate)
         actionButton("ELEGIR FECHA EN EL CALENDARIO",{ chooseMatchDate() },true)
