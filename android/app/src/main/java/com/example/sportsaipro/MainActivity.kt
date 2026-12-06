@@ -532,43 +532,57 @@ class MainActivity : Activity() {
         }
     }
     private fun matchLeagueId(item:JSONObject):Int {
+        val competition=item.optJSONObject("competition")
         val tournament=item.optJSONObject("tournament")
-        val unique=tournament?.optJSONObject("uniqueTournament")
-        return tournament?.optInt("id",0)?.takeIf { it>0 } ?: unique?.optInt("id",0) ?: 0
+        return competition?.optInt("id",0)?.takeIf { it>0 }
+            ?: item.optInt("competitionId",0).takeIf { it>0 }
+            ?: tournament?.optInt("id",0)?.takeIf { it>0 }
+            ?: tournament?.optJSONObject("uniqueTournament")?.optInt("id",0) ?: 0
     }
 
     private fun matchLeague(item:JSONObject):String {
-        val tournament=item.optJSONObject("tournament")
-        val unique=tournament?.optJSONObject("uniqueTournament")
-        val name=tournament?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" }
-            ?: unique?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" }
-            ?: item.optString("tournament","Competición").ifBlank { "Competición" }
-        val category=tournament?.optJSONObject("category") ?: unique?.optJSONObject("category")
-        val country=category?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" } ?: "Internacional"
-        return "$country · $name"
+        val competition=item.optJSONObject("competition") ?: item.optJSONObject("tournament")
+        val name=competition?.optString("name","")?.takeIf { it.isNotBlank() && it!="null" }
+            ?: item.optString("competitionName",item.optString("tournament","Competición"))
+        val countryId=competition?.optInt("countryId",0) ?: item.optInt("countryId",0)
+        val country=countryNames[countryId] ?: competition?.optJSONObject("country")?.optString("name","")
+            ?: item.optString("country","Internacional")
+        return country+" · "+name
     }
 
-    private fun matchTeamName(item:JSONObject, side:String):String {
+    private fun matchTeamName(item:JSONObject,side:String):String {
         val key=if(side=="home") "homeTeam" else "awayTeam"
         val nested=item.optJSONObject(key)?.optString("name","")
         if(!nested.isNullOrBlank() && nested!="null") return nested
+        val competitorKey=if(side=="home") "homeCompetitor" else "awayCompetitor"
+        val competitor=item.optJSONObject(competitorKey)?.optString("name","")
+        if(!competitor.isNullOrBlank() && competitor!="null") return competitor
         val direct=item.optString(key,"")
         if(direct.isNotBlank() && direct!="null") return direct
+        val competitors=item.optJSONArray("competitors")
+        if(competitors!=null) for(i in 0 until competitors.length()) {
+            val c=competitors.optJSONObject(i) ?: continue
+            val qualifier=c.optString("qualifier",c.optString("homeAway","")).lowercase(Locale.ROOT)
+            if((side=="home" && qualifier in listOf("home","home team")) || (side=="away" && qualifier in listOf("away","away team"))) return c.optJSONObject("competitor")?.optString("name",c.optString("name","")) ?: c.optString("name","")
+        }
         return if(side=="home") "Local" else "Visitante"
     }
 
     private fun matchTeamId(item:JSONObject,side:String):Int {
         val key=if(side=="home") "homeTeam" else "awayTeam"
-        return item.optJSONObject(key)?.optInt("id",0) ?: 0
+        val competitorKey=if(side=="home") "homeCompetitor" else "awayCompetitor"
+        return item.optJSONObject(key)?.optInt("id",0) ?: item.optJSONObject(competitorKey)?.optInt("id",0) ?: 0
     }
 
-    private fun matchScore(item:JSONObject, side:String):String {
+    private fun matchScore(item:JSONObject,side:String):String {
         val key=if(side=="home") "homeScore" else "awayScore"
         val value=item.opt(key)
         if(value!=null && value!=JSONObject.NULL) return scoreText(value)
+        val scores=item.optJSONObject("scores")
+        val score=scores?.opt(side)
+        if(score!=null && score!=JSONObject.NULL) return scoreText(score)
         return "-"
     }
-
     private fun scoreText(value:Any?):String {
         if(value==null || value==JSONObject.NULL) return "-"
         if(value is JSONObject) return value.optString("current",value.optString("display","-"))
