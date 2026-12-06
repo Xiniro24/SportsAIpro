@@ -231,7 +231,13 @@ fun SportsAIProApp() {
                             items(visible,key={it.id}) { match ->
                                 MatchCard(match,apiKey) {
                                     selectedMatch=match; detail=null; stats=null; events=null; lineups=null; h2h=null; homeTeamData=null; awayTeamData=null
-                                    scope.launch {
+                                    if(demoMode) {
+                                        detail=JSONObject().put("fixture",JSONObject().put("status",match.status).put("datetime",match.kickoff))
+                                        stats=JSONObject().put("available",true).put("data",JSONObject()
+                                            .put("home",JSONObject().put("shots",14).put("shots_on_target",6).put("total_passes",480).put("pass_accuracy",87).put("fouls",11).put("tackles",16).put("saves",2).put("yellow_cards",2))
+                                            .put("away",JSONObject().put("shots",9).put("shots_on_target",3).put("total_passes",390).put("pass_accuracy",82).put("fouls",15).put("tackles",19).put("saves",4).put("yellow_cards",3)))
+                                        h2h=JSONArray()
+                                    } else scope.launch {
                                         try { detail=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id,apiKey)} }
                                         catch(e:Exception) { error=friendlyError(e) }
                                         try { stats=withContext(Dispatchers.IO){apiGet("/fixtures/"+match.id+"/stats",apiKey)} }
