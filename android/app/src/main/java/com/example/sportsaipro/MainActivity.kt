@@ -118,7 +118,8 @@ class MainActivity : Activity() {
             setPadding(14,8,14,8); setBackgroundColor(panel)
             val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,4,0,8); layoutParams=p
         }
-        fun heading(value: String) { page.addView(label(value,19f,green)) }\n        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
+        fun heading(value: String) { page.addView(label(value,19f,green)) }
+        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
         page.addView(label("SPORTSAIPRO 4.4",29f,green))
         page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
