@@ -37,6 +37,10 @@ class MainActivity : Activity() {
     private lateinit var awayGoals: EditText
     private lateinit var corners: EditText
     private lateinit var cards: EditText
+    private lateinit var basketballHomePoints: EditText
+    private lateinit var basketballAwayPoints: EditText
+    private lateinit var basketballHomeSd: EditText
+    private lateinit var basketballAwaySd: EditText
     private lateinit var liveMinute: EditText
     private lateinit var liveHomeScore: EditText
     private lateinit var liveAwayScore: EditText
@@ -118,6 +122,16 @@ class MainActivity : Activity() {
         page.addView(homeName); page.addView(awayName); page.addView(homeGoals); page.addView(awayGoals)
         page.addView(corners); page.addView(cards)
         button("ANALIZAR PARTIDO") { analyzeManual() }
+
+        heading("ANÁLISIS DE BALONCESTO")
+        page.addView(label("Introduce una proyección de puntos por equipo. La desviación indica la variabilidad estimada. Hasta conectar estadísticas históricas reales, estos valores son manuales y no representan datos verificados.",13f,Color.LTGRAY))
+        basketballHomePoints=field("Puntos esperados local","112",true)
+        basketballAwayPoints=field("Puntos esperados visitante","108",true)
+        basketballHomeSd=field("Variabilidad local (desviación)","11.5",true)
+        basketballAwaySd=field("Variabilidad visitante (desviación)","11.5",true)
+        page.addView(basketballHomePoints); page.addView(basketballAwayPoints)
+        page.addView(basketballHomeSd); page.addView(basketballAwaySd)
+        button("ANALIZAR BALONCESTO") { analyzeBasketball() }
         button("LIMPIAR RESULTADOS") { output.removeAllViews(); status.text="Introduce los datos y pulsa ANALIZAR PARTIDO." }
         heading("RESULTADOS Y ANÁLISIS")
         status=label("El modo manual está disponible sin API.",13f,Color.YELLOW)
@@ -291,6 +305,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun analyzeBasketball() {
+        try {
+            val home = homeName.text.toString().trim().ifEmpty { "Local" }
+            val away = awayName.text.toString().trim().ifEmpty { "Visitante" }
+            val markets = BasketballEngine.calculate(BasketballInput(
+                homeExpectedPoints = parse(basketballHomePoints, 40.0, 180.0),
+                awayExpectedPoints = parse(basketballAwayPoints, 40.0, 180.0),
+                homePointsStdDev = parse(basketballHomeSd, 5.0, 25.0),
+                awayPointsStdDev = parse(basketballAwaySd, 5.0, 25.0)
+            ))
+            output.removeAllViews()
+            output.addView(TextView(this).apply { text = "$home vs $away\\nProyección manual de puntos · no son estadísticas oficiales del partido."; textSize=16f; setTextColor(green); setPadding(12,12,12,12) })
+            markets.groupBy { it.category }.forEach { (category, entries) ->
+                output.addView(TextView(this).apply { text=category.uppercase(Locale.getDefault()); textSize=17f; setTextColor(green); setPadding(8,14,8,6) })
+                entries.forEach { market -> output.addView(TextView(this).apply { text=market.market+"     "+pct(market.probability)+"\\n"+market.note; textSize=14f; setTextColor(Color.WHITE); setPadding(12,10,12,10); setBackgroundColor(panel) }) }
+            }
+            output.addView(TextView(this).apply { text="MODELO INICIAL: aproximación normal a partir de puntos y variabilidad introducidos manualmente. No incluye aún ritmo, eficiencia, lesiones, descanso, localía ni datos de jugadores. No garantiza resultados."; textSize=12f; setTextColor(Color.YELLOW); setPadding(8,14,8,8) })
+            status.text="Análisis inicial de baloncesto completado · "+markets.size+" estimaciones."
+        } catch (_: Exception) { status.text="Revisa los puntos (40–180) y la variabilidad (5–25) de ambos equipos." }
+    }
     private fun refreshLearningPanel() {
         learningPanel.removeAllViews()
         val stats = learning.stats()
@@ -398,7 +432,9 @@ class MainActivity : Activity() {
                         status.text="Partido seleccionado. El análisis actual de mercados es de fútbol."
                         analyzeManual()
                     } else {
-                        status.text="Partido de baloncesto seleccionado: $home vs $away. El calendario ya funciona; el motor estadístico específico de baloncesto será la siguiente fase."
+                        homeName.setText(home); awayName.setText(away)
+                        status.text="Partido de baloncesto seleccionado. Introduce o ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
+                        analyzeBasketball()
                     }
                 }
                 output.addView(card)
