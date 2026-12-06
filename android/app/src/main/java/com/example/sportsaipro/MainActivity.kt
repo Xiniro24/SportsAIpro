@@ -534,15 +534,15 @@ class MainActivity : Activity() {
         status.text="Descargando últimos resultados y estadísticas de $home y $away..."
         network.execute {
             try {
-                val homeJson=request("/teams/$homeId",key)
-                val awayJson=request("/teams/$awayId",key)
+                val homeJson=cachedHistoricalRequest("/teams/$homeId",key)
+                val awayJson=cachedHistoricalRequest("/teams/$awayId",key)
                 val homeRows=homeJson.optJSONArray("matches") ?: homeJson.optJSONArray("results") ?: JSONArray()
                 val awayRows=awayJson.optJSONArray("matches") ?: awayJson.optJSONArray("results") ?: JSONArray()
                 val homeForm=teamForm(homeRows,homeId)
                 val awayForm=teamForm(awayRows,awayId)
                 var h2hRows=JSONArray()
                 try {
-                    val h2hJson=request("/fixtures/h2h/$homeId/$awayId",key)
+                    val h2hJson=cachedHistoricalRequest("/fixtures/h2h/$homeId/$awayId",key)
                     h2hRows=h2hJson.optJSONArray("data")
                         ?: h2hJson.optJSONObject("data")?.optJSONArray("matches")
                         ?: h2hJson.optJSONArray("matches") ?: JSONArray()
@@ -649,6 +649,29 @@ class MainActivity : Activity() {
             awayCount,if(awayCount>0) awayGf/awayCount else 0.0,if(awayCount>0) awayGa/awayCount else 0.0
         )
     }
+    // Cachea datos históricos durante seis horas para reducir consumo de la cuota API.
+    private fun cachedHistoricalRequest(path:String,key:String):JSONObject {
+        val prefs=getPreferences(0)
+        val cacheKey="api_cache_"+path.hashCode()
+        val cached=prefs.getString(cacheKey,null)
+        if(cached!=null) {
+            try {
+                val wrapper=JSONObject(cached)
+                val savedAt=wrapper.optLong("saved_at",0L)
+                if(System.currentTimeMillis()-savedAt < 6*60*60*1000L) {
+                    return JSONObject(wrapper.getString("body"))
+                }
+            } catch(_:Exception) { }
+        }
+        val fresh=request(path,key)
+        try {
+            prefs.edit().putString(cacheKey,JSONObject()
+                .put("saved_at",System.currentTimeMillis())
+                .put("body",fresh.toString()).toString()).apply()
+        } catch(_:Exception) { }
+        return fresh
+    }
+
     private fun request(path:String,key:String):JSONObject {
         var connection:HttpURLConnection?=null
         try {
