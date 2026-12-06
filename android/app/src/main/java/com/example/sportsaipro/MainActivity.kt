@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var sportSpinner: Spinner
     private lateinit var leagueSpinner: Spinner
     private var loadedMatches: List<JSONObject> = emptyList()
+    private var availableLeagueIds: List<Int?> = listOf(null)
     private lateinit var output: LinearLayout
     private lateinit var learningPanel: LinearLayout
     private lateinit var learning: LearningEngine
@@ -117,8 +118,7 @@ class MainActivity : Activity() {
             setPadding(14,8,14,8); setBackgroundColor(panel)
             val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,4,0,8); layoutParams=p
         }
-        fun heading(value: String) { page.addView(label(value,19f,green)) }
-        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
+        fun heading(value: String) { page.addView(label(value,19f,green)) }        fun button(value: String, action: () -> Unit) { page.addView(Button(this).apply { text=value; setOnClickListener { action() } }) }
 
         page.addView(label("SPORTSAIPRO 4.2",29f,green))
         page.addView(label("Análisis de fútbol y baloncesto · API opcional",14f,Color.LTGRAY))
@@ -237,8 +237,7 @@ class MainActivity : Activity() {
             calendar.get(Calendar.YEAR),
             calendar.get(Calendar.MONTH),
             calendar.get(Calendar.DAY_OF_MONTH)
-        ).show()
-    }
+        ).show()    }
 
     private fun today()=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     private fun parse(edit: EditText,min:Double,max:Double):Double { val v=edit.text.toString().trim().replace(",",".").toDouble(); require(v in min..max); return v }
@@ -357,8 +356,7 @@ class MainActivity : Activity() {
                         setOnClickListener {
                             if (learning.recordOutcome(predictionId, true, true)) {
                                 isEnabled = false
-                                status.text = "Acierto confirmado por el usuario."
-                                refreshLearningPanel()
+                                status.text = "Acierto confirmado por el usuario."                                refreshLearningPanel()
                             } else status.text = "Este pronóstico ya estaba resuelto."
                         }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -441,47 +439,82 @@ class MainActivity : Activity() {
     private fun loadMatches(liveOnly:Boolean) {
         val key=apiKey.text.toString().trim()
         val date=matchDate.text.toString().trim()
-        if(!key.startsWith("sk_live_")) { status.text="Introduce tu clave SportsAPI (sk_live_...) y guárdala para consultar el calendario."; return }
-        if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { status.text="Fecha no válida. Usa YYYY-MM-DD."; return }
+        if(!key.startsWith("sk_live_")) {
+            status.text="Falta la clave SportsAPI. Introduce una clave válida y pulsa GUARDAR CLAVE API."
+            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
+            return
+        }
+        if(!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+            status.text="Fecha no válida. Usa YYYY-MM-DD."
+            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
+            return
+        }
         getPreferences(0).edit().putString("sportapi_key",key).apply()
         val sport=if(sportSpinner.selectedItemPosition==1) "basketball" else "football"
-        status.text=if(liveOnly) "Consultando partidos en directo..." else "Cargando calendario completo de "+sportSpinner.selectedItem.toString()+"..."
+        val loadingMessage=if(liveOnly) "Consultando partidos en directo..." else "Cargando partidos del $date..."
+        status.text=loadingMessage
+        Toast.makeText(this,loadingMessage,Toast.LENGTH_SHORT).show()
         network.execute {
             try {
                 val matches=ArrayList<JSONObject>()
+                val leagueNames=ArrayList<Pair<Int,String>>()
+                if(sport=="football") {
+                    val leagueJson=request("/leagues",key)
+                    val leagueData=leagueJson.optJSONArray("data") ?: JSONArray()
+                    for(i in 0 until leagueData.length()) {
+                        val country=leagueData.optJSONObject(i) ?: continue
+                        val countryName=country.optString("country","").ifBlank { "Otras competiciones" }
+                        val nested=country.optJSONArray("leagues") ?: JSONArray()
+                        for(j in 0 until nested.length()) {
+                            val league=nested.optJSONObject(j) ?: continue
+                            val id=league.optInt("id",0)
+                            val name=league.optString("name","").trim()
+                            if(id>0 && name.isNotBlank()) leagueNames.add(id to (countryName+" · "+name))
+                        }
+                    }
+                }
                 if(liveOnly) {
                     val livePath=if(sport=="basketball") "/basketball/games/live" else "/fixtures/date/$date"
                     val json=request(livePath,key)
                     val data=json.optJSONArray("data") ?: JSONArray()
                     for(i in 0 until data.length()) {
                         val item=data.optJSONObject(i) ?: continue
-                        if(sport=="basketball" || item.optString("status").equals("LIVE",true)) matches.add(item)
+                        val state=if(item.optJSONObject("status")!=null) item.optJSONObject("status")!!.optString("short") else item.optString("status","")
+                        if(sport=="basketball" || state.equals("LIVE",true) || state.equals("1H",true) || state.equals("2H",true) || state.equals("HT",true) || state.equals("ET",true)) matches.add(item)
                     }
                 } else {
-                    var cursor:String?=null
-                    var pageCount=0
-                    do {
-                        val endpoint=if(sport=="basketball") "/basketball/games/date/$date?tz=Europe%2FMadrid" else "/fixtures/date/$date"
-                        val json=request(endpoint,key)
-                        val data=json.optJSONArray("data") ?: JSONArray()
-                        for(i in 0 until data.length()) data.optJSONObject(i)?.let { matches.add(it) }
-                        cursor=null
-                        pageCount++
-                    } while(cursor!=null && pageCount<100)
+                    val endpoint=if(sport=="basketball") "/basketball/games/date/$date?tz=Europe%2FMadrid" else "/fixtures/date/$date"
+                    val json=request(endpoint,key)
+                    val data=json.optJSONArray("data") ?: JSONArray()
+                    for(i in 0 until data.length()) data.optJSONObject(i)?.let { matches.add(it) }
                 }
                 runOnUiThread {
                     loadedMatches=matches
-                    val leagues=listOf("Todas las ligas")+matches.map { matchLeague(it) }.distinct().sorted()
-                    leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,leagues)
+                    if(sport=="football") {
+                        val fixtureLeagues=matches.mapNotNull { item ->
+                            val id=item.optInt("league_id",0)
+                            val name=matchLeague(item)
+                            if(id>0 && name.isNotBlank()) id to name else null
+                        }
+                        val all=(leagueNames+fixtureLeagues).distinctBy { it.first }.sortedBy { it.second }
+                        availableLeagueIds=listOf(null)+all.map { it.first }
+                        val labels=listOf("Todas las competiciones")+all.map { it.second }
+                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
+                    } else {
+                        availableLeagueIds=listOf(null)
+                        leagueSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todas las ligas"))
+                    }
                     renderMatches(sport)
-                    status.text=(if(liveOnly) "En directo · actualización automática cada 60 s" else "Calendario cargado")+" · "+matches.size+" partidos · "+sportSpinner.selectedItem
+                    val message=(if(liveOnly) "Consulta en directo completada" else "Calendario cargado")+" · "+matches.size+" partidos."
+                    status.text=if(matches.isEmpty()) message+" La API respondió, pero no hay partidos para esa fecha." else message
+                    Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
                 }
             } catch(e:Exception) {
-                runOnUiThread { status.text="Error SportsAPI: "+(e.message ?: "conexión fallida") }
+                val message="No se pudieron cargar los partidos: "+(e.message ?: "error desconocido")
+                runOnUiThread { status.text=message; Toast.makeText(this,message,Toast.LENGTH_LONG).show() }
             }
         }
     }
-
     private fun matchLeague(item:JSONObject):String {
         val nested=item.optJSONObject("league")?.optString("name","")
         return nested?.takeIf { it.isNotBlank() }
@@ -511,8 +544,9 @@ class MainActivity : Activity() {
 
     private fun renderMatches(sport:String) {
         output.removeAllViews()
-        val selectedLeague=leagueSpinner.selectedItem?.toString() ?: "Todas las ligas"
-        val filtered=loadedMatches.filter { selectedLeague=="Todas las ligas" || matchLeague(it)==selectedLeague }
+        val selectedIndex=leagueSpinner.selectedItemPosition.coerceAtLeast(0)
+        val selectedLeagueId=availableLeagueIds.getOrNull(selectedIndex)
+        val filtered=loadedMatches.filter { selectedLeagueId==null || it.optInt("league_id",-1)==selectedLeagueId }
         if(filtered.isEmpty()) {
             output.addView(TextView(this).apply { text="No hay partidos para esta fecha, deporte y competición."; setTextColor(Color.WHITE); setPadding(12,12,12,12) })
             return
@@ -597,8 +631,7 @@ class MainActivity : Activity() {
                 }
                 if(any) used++
             } catch(_:Exception) { }
-        }
-        if(used==0) return HistoricalTeamStats("Estadísticas históricas detalladas: no disponibles en los últimos partidos consultados.\\n",null,null,null)
+        }        if(used==0) return HistoricalTeamStats("Estadísticas históricas detalladas: no disponibles en los últimos partidos consultados.\\n",null,null,null)
         val summary=fields.mapNotNull { (field,label) ->
             val n=counts[field] ?: 0
             if(n==0) null else "$label ${"%.1f".format(Locale.US,(totals[field] ?: 0.0)/n)}"
@@ -717,8 +750,7 @@ class MainActivity : Activity() {
                                 val pattern=if(decimals>0) "%."+decimals+"f" else "%.0f"
                                 detail.append(title+": "+String.format(Locale.US,pattern,h)+" - "+String.format(Locale.US,pattern,a)+"\\n")
                             }
-                        }
-                        statLine("Tiros totales","shots")
+                        }                        statLine("Tiros totales","shots")
                         statLine("Tiros a puerta","shots_on_target")
                         statLine("Tiros fuera","shots_off_target")
                         statLine("Faltas","fouls")
@@ -837,8 +869,7 @@ class MainActivity : Activity() {
     private fun request(path:String,key:String):JSONObject {
         var connection:HttpURLConnection?=null
         try {
-            connection=(URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection).apply {
-                requestMethod="GET"; connectTimeout=20000; readTimeout=30000
+            connection=(URL("https://sportapi.ai/api"+path).openConnection() as HttpURLConnection).apply {                requestMethod="GET"; connectTimeout=20000; readTimeout=30000
                 setRequestProperty("Accept","application/json")
                 setRequestProperty("X-Api-Key",key)
                 setRequestProperty("User-Agent","SportsAIPro-Android/4.2")
