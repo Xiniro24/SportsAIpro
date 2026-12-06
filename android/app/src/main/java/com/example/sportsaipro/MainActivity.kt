@@ -621,27 +621,114 @@ class MainActivity : Activity() {
         val selectedIndex=leagueSpinner.selectedItemPosition.coerceAtLeast(0)
         val selectedLeagueId=availableLeagueIds.getOrNull(selectedIndex)
         val filtered=loadedMatches.filter { selectedLeagueId==null || it.optInt("league_id",-1)==selectedLeagueId }
+        fun rounded(color:Int, stroke:Int=0)=android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius=18f*resources.displayMetrics.density
+            if(stroke!=0) setStroke((1*resources.displayMetrics.density).toInt().coerceAtLeast(1),stroke)
+        }
+        fun text(value:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply {
+            text=value; textSize=size; setTextColor(color)
+            if(bold) typeface=android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val summary=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+            setPadding(14,12,14,12); background=rounded(Color.rgb(18,39,48),green)
+        }
+        summary.addView(text(if(sport=="football") "FÚTBOL" else "BALONCESTO",12f,green,true))
+        val spacer=Space(this); summary.addView(spacer,LinearLayout.LayoutParams(0,1,1f))
+        summary.addView(text("${filtered.size} ENCUENTROS",12f,Color.WHITE,true))
+        val summaryParams=LinearLayout.LayoutParams(-1,-2); summaryParams.setMargins(0,4,0,14)
+        output.addView(summary,summaryParams)
         if(filtered.isEmpty()) {
-            output.addView(TextView(this).apply { text="No hay partidos para esta fecha, deporte y competición."; setTextColor(Color.WHITE); setPadding(12,12,12,12) })
+            val empty=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER
+                setPadding(24,28,24,28); background=rounded(panel,Color.rgb(48,66,91))
+            }
+            empty.addView(text("SIN PARTIDOS PARA ESTE FILTRO",15f,Color.WHITE,true))
+            empty.addView(text("Prueba otra fecha o selecciona «Todas las competiciones».",12f,Color.LTGRAY))
+            output.addView(empty)
             return
         }
         filtered.groupBy { matchLeague(it) }.toSortedMap().forEach { (league,items) ->
-            output.addView(TextView(this).apply { text=league.uppercase(Locale.getDefault())+" · "+items.size+" partidos"; textSize=17f; setTextColor(green); setPadding(8,14,8,8) })
+            val leagueHeader=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+                setPadding(4,16,4,9)
+            }
+            val leagueTitle=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            leagueTitle.addView(text(league.uppercase(Locale.getDefault()),14f,green,true))
+            leagueTitle.addView(text("${items.size} ${if(items.size==1) "PARTIDO" else "PARTIDOS"} · COMPETICIÓN",10f,Color.LTGRAY))
+            leagueHeader.addView(leagueTitle,LinearLayout.LayoutParams(0,-2,1f))
+            leagueHeader.addView(text("⌄",20f,Color.LTGRAY,true))
+            output.addView(leagueHeader)
             items.forEach { item ->
                 val home=matchTeamName(item,"home")
                 val away=matchTeamName(item,"away")
                 val homeScore=matchScore(item,"home")
                 val awayScore=matchScore(item,"away")
-                val state=item.optJSONObject("status")?.optString("description")
+                val rawState=item.optJSONObject("status")?.optString("description")
                     ?: item.optString("status","No disponible")
-                val startTime=item.optString("datetime",
+                val state=rawState.replace("_"," ").uppercase(Locale.getDefault())
+                val live=rawState.contains("LIVE",true) || rawState.contains("1H",true) ||
+                    rawState.contains("2H",true) || rawState.contains("HT",true)
+                val finished=rawState.equals("FT",true) || rawState.contains("finished",true)
+                val rawDate=item.optString("datetime",
                     item.optString("kickoff_utc",item.optString("start","")))
-                val card=TextView(this).apply {
-                    text="$home $homeScore - $awayScore $away\\n$startTime · $state"
-                    textSize=15f; setTextColor(Color.WHITE); setPadding(14,14,14,14); setBackgroundColor(panel)
+                val kickoff=try {
+                    val parsed=SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX",Locale.US).parse(rawDate)
+                        ?: SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).parse(rawDate)
+                    if(parsed!=null) SimpleDateFormat("HH:mm",Locale.getDefault()).format(parsed) else rawDate.take(16)
+                } catch(_:Exception) { rawDate.replace("T"," ").take(16) }
+                fun initials(name:String)=name.trim().split(Regex("\\s+")).take(2)
+                    .mapNotNull { it.firstOrNull()?.toString() }.joinToString("").uppercase(Locale.getDefault())
+                val card=LinearLayout(this).apply {
+                    orientation=LinearLayout.VERTICAL; setPadding(15,14,15,13)
+                    background=rounded(Color.rgb(21,32,49),Color.rgb(43,61,83))
+                    isClickable=true; isFocusable=true
                 }
-                val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,8); card.layoutParams=p
-                card.isClickable=true
+                val top=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
+                top.addView(text(if(live) "● EN DIRECTO" else if(finished) "FINALIZADO" else "PRÓXIMO",10f,if(live) green else Color.LTGRAY,true))
+                top.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
+                top.addView(text(kickoff,12f,Color.LTGRAY,true))
+                card.addView(top)
+                val teams=LinearLayout(this).apply {
+                    orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0,14,0,12)
+                }
+                fun teamBlock(name:String,side:String,score:String,align:Int):LinearLayout {
+                    val block=LinearLayout(this).apply {
+                        orientation=LinearLayout.VERTICAL; gravity=align
+                    }
+                    val crest=TextView(this).apply {
+                        text=initials(name); textSize=16f; typeface=android.graphics.Typeface.DEFAULT_BOLD
+                        gravity=android.view.Gravity.CENTER; setTextColor(green)
+                        background=rounded(Color.rgb(31,55,67),green)
+                        val d=(48*resources.displayMetrics.density).toInt()
+                        layoutParams=LinearLayout.LayoutParams(d,d)
+                    }
+                    block.addView(crest)
+                    block.addView(text(name,12f,Color.WHITE,true).apply {
+                        gravity=align; maxLines=2; setPadding(0,7,0,0)
+                    })
+                    return block
+                }
+                teams.addView(teamBlock(home,"home",homeScore,android.view.Gravity.CENTER),LinearLayout.LayoutParams(0,-2,1f))
+                val middle=LinearLayout(this).apply {
+                    orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER
+                }
+                middle.addView(text(if(homeScore!="-" || awayScore!="-") "$homeScore  :  $awayScore" else "VS",20f,Color.WHITE,true))
+                middle.addView(text(if(live) state else if(finished) "RESULTADO" else "HORA LOCAL",9f,Color.LTGRAY,true))
+                teams.addView(middle)
+                teams.addView(teamBlock(away,"away",awayScore,android.view.Gravity.CENTER),LinearLayout.LayoutParams(0,-2,1f))
+                card.addView(teams)
+                val footer=LinearLayout(this).apply {
+                    orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0,10,0,0)
+                }
+                footer.addView(text("ABRIR ANÁLISIS DEL PARTIDO",10f,green,true))
+                footer.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
+                footer.addView(text("→",18f,green,true))
+                card.addView(footer)
+                val p=LinearLayout.LayoutParams(-1,-2); p.setMargins(0,0,0,9)
+                output.addView(card,p)
                 card.setOnClickListener {
                     if(sport=="football") {
                         homeName.setText(home); awayName.setText(away)
@@ -649,14 +736,13 @@ class MainActivity : Activity() {
                         val awayId=item.optInt("away_id",0)
                         val fixtureId=item.optLong("id",0L)
                         if(homeId>0 && awayId>0) loadFootballTeamForm(home,away,homeId,awayId,fixtureId)
-                        else status.text="Partido seleccionado, pero la API no devolvió los identificadores de los equipos. Puedes usar el análisis manual."
+                        else status.text="Partido seleccionado. La API no devolvió los identificadores necesarios para descargar la forma; puedes continuar con el análisis manual."
                     } else {
                         homeName.setText(home); awayName.setText(away)
-                        status.text="Partido de baloncesto seleccionado. Introduce o ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
+                        status.text="Partido seleccionado: $home - $away. Ajusta los puntos esperados y pulsa ANALIZAR BALONCESTO."
                         analyzeBasketball()
                     }
                 }
-                output.addView(card)
             }
         }
     }
