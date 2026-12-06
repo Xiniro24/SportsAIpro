@@ -47,16 +47,16 @@ object MarketEngine {
             input.expectedHomeShots, input.expectedAwayShots,
             input.expectedHomeShotsOnTarget, input.expectedAwayShotsOnTarget)
         return when {
-            values.size >= 5 -> "Datos amplios (pendiente de calibración)"
-            values.size >= 2 -> "Datos parciales"
-            else -> "Baja: solo medias esperadas"
+            values.size >= 5 -> "Cobertura de datos amplia (sin calibración suficiente)"
+            values.size >= 2 -> "Cobertura de datos parcial"
+            else -> "Cobertura limitada: solo medias esperadas"
         }
     }
 
     fun calculate(input: MatchModelInput): List<MarketProbability> {
         val home = poisson(input.homeExpectedGoals)
         val away = poisson(input.awayExpectedGoals)
-        val total = DoubleArray(MAX_GOALS * 2 + 1)
+        val total = DoubleArray(home.size + away.size - 1)
         var homeWin = 0.0
         var draw = 0.0
         var awayWin = 0.0
@@ -121,7 +121,7 @@ object MarketEngine {
                 }
             }
             val label = if (handicap > 0) "+$handicap" else handicap.toString()
-            add("Hándicap asiático (3 vías)", "Local $label (resultado ajustado)", local)
+            add("Hándicap europeo (3 vías)", "Local $label (resultado ajustado)", local)
             add("Hándicap asiático (3 vías)", "Empate con hándicap $label", drawResult)
             add("Hándicap asiático (3 vías)", "Visitante contra local $label", visitor)
         }
