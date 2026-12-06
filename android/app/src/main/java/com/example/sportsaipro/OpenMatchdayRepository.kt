@@ -90,6 +90,35 @@ object OpenMatchdayRepository {
         return s
     }
 
+
+    fun historicalReport(leagueId:Int, home:String, away:String):String {
+        val league=leagues.firstOrNull { it.id==leagueId } ?: return "Histórico no disponible."
+        val rows=parse(download("${BASE}/${league.folder}/results_2627.csv")).filter { it.optInt("home_score",-1)>=0 && it.optInt("away_score",-1)>=0 }
+        if(rows.isEmpty()) return "No hay resultados históricos publicados para esta competición."
+        fun percent(value:Int,total:Int)=if(total==0) "—" else String.format(Locale.US,"%.1f%%",100.0*value/total)
+        fun team(name:String,homeOnly:Boolean):String {
+            val sample=rows.filter { if(homeOnly) it.optString("home_team").equals(name,true) else it.optString("away_team").equals(name,true) }.takeLast(10)
+            if(sample.isEmpty()) return "$name: sin muestra histórica en esta condición.\\n"
+            var win=0; var draw=0; var loss=0; var o15=0; var o25=0; var o35=0; var btts=0; var cornersN=0; var corners9=0
+            sample.forEach { r ->
+                val h=r.optInt("home_score"); val a=r.optInt("away_score")
+                val gf=if(homeOnly) h else a; val ga=if(homeOnly) a else h
+                if(gf>ga) win++ else if(gf==ga) draw++ else loss++
+                if(h+a>=2) o15++; if(h+a>=3) o25++; if(h+a>=4) o35++; if(h>0&&a>0) btts++
+                val hc=r.optInt("home_corners",-1); val ac=r.optInt("away_corners",-1)
+                if(hc>=0&&ac>=0) { cornersN++; if(hc+ac>=9) corners9++ }
+            }
+            val n=sample.size
+            return "$name · ${if(homeOnly) "en casa" else "fuera"} (n=$n)\\n"+
+                "V/E/D: ${percent(win,n)} / ${percent(draw,n)} / ${percent(loss,n)}\\n"+
+                "Más 1,5 goles: ${percent(o15,n)} · Más 2,5: ${percent(o25,n)} · Más 3,5: ${percent(o35,n)}\\n"+
+                "Ambos marcan: ${percent(btts,n)}\\n"+
+                (if(cornersN>0) "Más 8,5 córners: ${percent(corners9,cornersN)} (n=$cornersN)\\n" else "Córners: sin datos suficientes.\\n")
+        }
+        return "FRECUENCIAS HISTÓRICAS · ${league.name}\\nFuente: Open-Matchday · temporada 2026/27\\nNo son probabilidades futuras ni garantía.\\n\\n"+
+            team(home,true)+"\\n"+team(away,false)
+    }
+
     private fun splitCsv(line:String):List<String> {
         val out=ArrayList<String>(); val cell=StringBuilder(); var quoted=false; var i=0
         while(i<line.length) {
