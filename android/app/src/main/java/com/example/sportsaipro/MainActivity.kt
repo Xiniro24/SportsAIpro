@@ -852,11 +852,11 @@ class MainActivity : Activity() {
         try {
             val safeSport=if(sport=="basketball") "basketball" else "football"
             val normalizedPath=if(path.startsWith("/")) path else "/$path"
-            connection=(URL("https://api.sportsapipro.com/v2/$safeSport"+normalizedPath).openConnection() as HttpURLConnection).apply {
+            connection=(URL("https://api.sportsapipro.com/v1/football"+normalizedPath).openConnection() as HttpURLConnection).apply {
                 requestMethod="GET"; connectTimeout=20000; readTimeout=30000
                 setRequestProperty("Accept","application/json")
                 setRequestProperty("x-api-key",key)
-                setRequestProperty("User-Agent","SportsAIPro-Android/4.4-SportsAPIPro")
+                setRequestProperty("User-Agent","SportsAIPro-Android/4.5")
             }
             val code=connection.responseCode
             val stream=if(code in 200..299) connection.inputStream else connection.errorStream
