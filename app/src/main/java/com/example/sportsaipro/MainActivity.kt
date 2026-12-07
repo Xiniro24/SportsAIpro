@@ -45,7 +45,7 @@ class MainActivity : Activity() {
         date = EditText(this).apply {
             setText(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date()))
             setTextColor(Color.WHITE); setHintTextColor(muted); textSize = 15f
-            setPadding(14,8,14,8); setBackgroundColor(panel); singleLine = true
+            setPadding(14,8,14,8); setBackgroundColor(panel); setSingleLine(true)
         }
         root.addView(date)
         root.addView(button("CARGAR PARTIDOS") { loadCompetition() })
