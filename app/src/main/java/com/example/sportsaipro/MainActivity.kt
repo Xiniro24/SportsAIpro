@@ -63,7 +63,7 @@ class MainActivity : Activity() {
   card.addView(TextView(this).apply{text="${g.home}  ${if(g.finished)"${g.goalsH} - ${g.goalsA}" else "vs"}  ${g.away}";textSize=18f;setTextColor(Color.WHITE);setPadding(0,8,0,8)})
   if(g.finished){card.addView(TextView(this).apply{text="Córners: ${value(g,"home_corners")} - ${value(g,"away_corners")}";setTextColor(Color.WHITE)});card.addView(TextView(this).apply{text="Amarillas: ${value(g,"home_yellow")} - ${value(g,"away_yellow")}   Rojas: ${value(g,"home_red")} - ${value(g,"away_red")}";setTextColor(Color.WHITE)});card.addView(TextView(this).apply{text="Tiros: ${value(g,"home_shots")} - ${value(g,"away_shots")}   A puerta: ${value(g,"home_target")} - ${value(g,"away_target")}";setTextColor(Color.WHITE)})
    card.addView(Button(this).apply{text="ANÁLISIS DE MERCADOS E HISTORIAL";setOnClickListener{showAnalysis(g)}})
-  }else card.addView(TextView(this).apply{text="Las estadísticas finales aún no existen para este partido.";setTextColor(Color.LTGRAY);textSize=13f})
+  }else {card.addView(TextView(this).apply{text="Las estadísticas finales aún no existen para este partido.";setTextColor(Color.LTGRAY);textSize=13f});card.addView(Button(this).apply{text="ANÁLISIS HISTÓRICO Y MERCADOS";setOnClickListener{showAnalysis(g)}})}
   output.addView(card)
  }
  private fun showAnalysis(g:Game){
