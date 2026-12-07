@@ -147,7 +147,11 @@ object PublicFootballData {
                 homeYellow = null, awayYellow = null, homeRed = null, awayRed = null
             ))
         }
-        return matches.sortedByDescending { it.date }.take(limit)
+        val ordered = matches.sortedByDescending { it.date }
+        // Prefer ten direct meetings; when fewer exist, use the five latest.
+        // If fewer than five exist, show only the verified matches available.
+        val selectedCount = if (ordered.size >= 10) 10 else minOf(5, ordered.size)
+        return ordered.take(minOf(limit, selectedCount))
     }
 
     fun loadFixtures(folder: String): List<PublicTeamFixture> {
