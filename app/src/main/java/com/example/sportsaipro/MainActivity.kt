@@ -235,6 +235,8 @@ class MainActivity : Activity() {
                 val standingsJson = if (leagueId > 0) {
                     try { request("/standings/" + leagueId, key) } catch (_: Exception) { JSONObject() }
                 } else JSONObject()
+                val homeTeamJson = if (homeId > 0) try { request("/teams/" + homeId, key) } catch (_: Exception) { JSONObject() } else JSONObject()
+                val awayTeamJson = if (awayId > 0) try { request("/teams/" + awayId, key) } catch (_: Exception) { JSONObject() } else JSONObject()
                 val report = StringBuilder()
                 report.append(home + " - " + away + "\n")
                 report.append("Competición: " + fixture.optString("league_name", "No disponible") + "\n")
@@ -244,6 +246,8 @@ class MainActivity : Activity() {
                     appendStats(report,"VISITANTE",stats.optJSONObject("away"))
                 } else report.append("Estadísticas detalladas no disponibles para este partido.\n")
                 appendHeadToHead(report, h2hJson, homeId, awayId, home, away)
+                appendRecentForm(report, homeTeamJson, homeId, home)
+                appendRecentForm(report, awayTeamJson, awayId, away)
                 appendStandings(report, standingsJson, homeId, awayId, home, away)
                 report.append("\nEVENTOS DEL PARTIDO\n")
                 if (events.length() == 0) report.append("El proveedor no ha devuelto eventos.\n")
@@ -332,6 +336,51 @@ class MainActivity : Activity() {
         out.append("Ambos equipos marcaron: " + pct(bothScored) + "\n")
         out.append("\nEN EL CAMPO DE " + home.uppercase(Locale.getDefault()) + ": " + homeAtHome + " partidos · Victorias " + homeAtHomeWins + " · Empates " + homeAtHomeDraws + " · Derrotas " + homeAtHomeLosses + "\n")
         out.append("EN EL CAMPO DE " + away.uppercase(Locale.getDefault()) + ": " + awayAtHome + " partidos · Victorias " + awayAtHomeWins + " · Empates " + awayAtHomeDraws + " · Derrotas " + awayAtHomeLosses + "\n")
+    }
+
+    private fun appendRecentForm(out: StringBuilder, teamJson: JSONObject, teamId: Long, teamName: String) {
+        out.append("\nÚLTIMOS PARTIDOS · " + teamName + "\n")
+        val games = teamJson.optJSONArray("matches") ?: teamJson.optJSONArray("results")
+        if (games == null || games.length() == 0) {
+            out.append("Forma reciente no disponible en SportAPI para este equipo.\n")
+            return
+        }
+        var played = 0
+        var wins = 0
+        var draws = 0
+        var losses = 0
+        var goalsFor = 0
+        var goalsAgainst = 0
+        val form = StringBuilder()
+        for (i in 0 until games.length()) {
+            val game = games.optJSONObject(i) ?: continue
+            val status = game.optString("status", "")
+            val hs = game.optInt("home_score", -1)
+            val ascore = game.optInt("away_score", -1)
+            if (hs < 0 || ascore < 0 || !(status.equals("FT", true) || status.equals("AET", true) || status.equals("PENS", true))) continue
+            val hId = game.optLong("home_id", -1L)
+            val aId = game.optLong("away_id", -1L)
+            val homeName = game.optString("home_team", "")
+            val awayName = game.optString("away_team", "")
+            val isHome = if (hId > 0) hId == teamId else homeName.equals(teamName, true)
+            val isAway = if (aId > 0) aId == teamId else awayName.equals(teamName, true)
+            if (!isHome && !isAway) continue
+            played++
+            val gf = if (isHome) hs else ascore
+            val ga = if (isHome) ascore else hs
+            goalsFor += gf
+            goalsAgainst += ga
+            val outcome = if (gf > ga) { wins++; "V" } else if (gf == ga) { draws++; "E" } else { losses++; "D" }
+            form.append(outcome)
+            if (played >= 5) break
+        }
+        if (played == 0) {
+            out.append("No hay resultados finalizados suficientes para calcular la forma.\n")
+            return
+        }
+        out.append("Muestra: " + played + " partidos · Forma: " + form.toString() + "\n")
+        out.append("Victorias: " + wins + " · Empates: " + draws + " · Derrotas: " + losses + "\n")
+        out.append("Goles a favor: " + goalsFor + " · En contra: " + goalsAgainst + " · Media a favor: " + String.format(Locale.US, "%.2f", goalsFor.toDouble() / played) + "\n")
     }
 
     private fun appendStandings(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
