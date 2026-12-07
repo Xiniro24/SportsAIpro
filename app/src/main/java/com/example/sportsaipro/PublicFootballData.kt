@@ -41,6 +41,20 @@ object PublicFootballData {
     private const val BASE = "https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data"
     private const val SEASON = "2627"
 
+    val openLigaShortcuts = mapOf(
+        "La Liga" to "la1",
+        "Premier League" to "pl",
+        "Bundesliga" to "bl1",
+        "Serie A" to "it1",
+        "Ligue 1" to "fr1",
+        "Champions League" to "ucl",
+        "Eredivisie" to "nl1",
+        "Primeira Liga" to "p",
+        "Belgian Pro League" to "bl1",
+        "Süper Lig" to "tr1",
+        "Greek Super League" to "gr1"
+    )
+
     // Stable folder IDs from the public dataset's league index.
     val competitions = linkedMapOf(
         "La Liga" to "ESP_1_la-liga",
