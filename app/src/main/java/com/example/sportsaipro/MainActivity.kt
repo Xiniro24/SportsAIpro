@@ -42,7 +42,7 @@ class MainActivity : Activity() {
  }
  private fun fetch(url:String):String{var c:HttpURLConnection?=null;try{c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=18000;readTimeout=25000;setRequestProperty("User-Agent","SportsAIPro-Android/5.1.1");setRequestProperty("Accept","text/plain")};val code=c.responseCode;if(code !in 200..299)throw Exception("HTTP $code");return c.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText()}}finally{c?.disconnect()}}
  private fun loadLeagueIndex(){status.text="Descargando índice de competiciones sin clave..."
-  net.execute{try{val md=fetch("$base/LEAGUE_INDEX.md");val rx=Regex("^\\\\|\\s*`([^`]+)`\\s*\\|\\s*([^|]+)\\|",RegexOption.MULTILINE);val found=rx.findAll(md).map{League(it.groupValues[1].trim(),it.groupValues[2].trim())}.toList()
+  net.execute{try{val md=fetch("$base/LEAGUE_INDEX.md");val rx=Regex("^\\|\\s*`([^`]+)`\\s*\\|\\s*([^|]+)\\|",RegexOption.MULTILINE);val found=rx.findAll(md).map{League(it.groupValues[1].trim(),it.groupValues[2].trim())}.toList()
    runOnUiThread{leagues.clear();leagues.addAll(found);league.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,leagues.map{it.name});status.text="Listo · ${leagues.size} competiciones cargadas sin clave."}
   }catch(e:Exception){runOnUiThread{status.text="No se pudo cargar el índice: ${e.message}"}}}
  }
