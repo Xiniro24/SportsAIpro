@@ -121,9 +121,7 @@ object MarketAnalysisEngine {
             MarketLine("X2", awayWins + draws, valid.size),
             MarketLine("12", homeWins + awayWins, valid.size)
         ))
-        cards += MarketCard("Goles totales", "Solo resultados finalizados", listOf(
-            overUnder(goals, 0.5), overUnder(goals, 1.5), overUnder(goals, 2.5), overUnder(goals, 3.5)
-        ))
+        cards += MarketCard("Goles totales", "Solo resultados finalizados", overUnderPairs(goals, listOf(0.5, 1.5, 2.5, 3.5)))
         cards += MarketCard("Ambos equipos marcan", "Solo marcadores finales", listOf(
             MarketLine("Sí", btts, valid.size), MarketLine("No", valid.size - btts, valid.size)
         ))
@@ -143,25 +141,15 @@ object MarketAnalysisEngine {
 
         val cornerRows = selected.filter { it.homeCorners != null && it.awayCorners != null }
         val cornerTotals = cornerRows.map { it.homeCorners!! + it.awayCorners!! }
-        cards += MarketCard("Córners totales", "Solo " + cornerRows.size + " partidos con datos", listOf(
-            overUnder(cornerTotals, 7.5), overUnder(cornerTotals, 8.5),
-            overUnder(cornerTotals, 9.5), overUnder(cornerTotals, 10.5)
-        ))
+        cards += MarketCard("Córners totales", "Solo " + cornerRows.size + " partidos con datos", overUnderPairs(cornerTotals, listOf(7.5, 8.5, 9.5, 10.5)))
         val homeCornerValues = cornerRows.map { if (sameTeam(it.home, homeTeam)) it.homeCorners!! else it.awayCorners!! }
         val awayCornerValues = cornerRows.map { if (sameTeam(it.home, awayTeam)) it.homeCorners!! else it.awayCorners!! }
-        cards += MarketCard("Córners por equipo", "Solo partidos con córners disponibles", listOf(
-            overUnder(homeCornerValues, 2.5, homeTeam + " más de"),
-            overUnder(homeCornerValues, 3.5, homeTeam + " más de"),
-            overUnder(awayCornerValues, 2.5, awayTeam + " más de"),
-            overUnder(awayCornerValues, 3.5, awayTeam + " más de")
-        ))
+        cards += MarketCard("Córners por equipo", "Solo partidos con córners disponibles", overUnderPairs(homeCornerValues, listOf(2.5, 3.5), homeTeam)
+            .plus(overUnderPairs(awayCornerValues, listOf(2.5, 3.5), awayTeam))
 
         val yellowRows = selected.filter { it.homeYellow != null && it.awayYellow != null }
         val yellowTotals = yellowRows.map { it.homeYellow!! + it.awayYellow!! }
-        cards += MarketCard("Tarjetas amarillas", "Solo " + yellowRows.size + " partidos con datos", listOf(
-            overUnder(yellowTotals, 1.5), overUnder(yellowTotals, 2.5),
-            overUnder(yellowTotals, 3.5), overUnder(yellowTotals, 4.5)
-        ))
+        cards += MarketCard("Tarjetas amarillas", "Solo " + yellowRows.size + " partidos con datos", overUnderPairs(yellowTotals, listOf(1.5, 2.5, 3.5, 4.5)))
         val redRows = selected.filter { it.homeRed != null && it.awayRed != null }
         val redTotals = redRows.map { it.homeRed!! + it.awayRed!! }
         cards += MarketCard("Tarjetas rojas", "Solo " + redRows.size + " partidos con datos", listOf(
@@ -173,13 +161,18 @@ object MarketAnalysisEngine {
 
     private fun teamGoalsCard(team: String, games: List<PublicMatch>): MarketCard {
         val values = games.map { if (sameTeam(it.home, team)) it.ftHome!! else it.ftAway!! }
-        return MarketCard("Goles de " + team, "Enfrentamientos directos; " + values.size + " partidos", listOf(
-            overUnder(values, 0.5), overUnder(values, 1.5), overUnder(values, 2.5)
-        ))
+        return MarketCard("Goles de " + team, "Enfrentamientos directos; " + values.size + " partidos", overUnderPairs(values, listOf(0.5, 1.5, 2.5)))
     }
 
-    private fun overUnder(values: List<Int>, line: Double, prefix: String = "Más de"): MarketLine =
-        MarketLine(prefix + " " + line, values.count { it > line }, values.size)
+    private fun overUnderPairs(values: List<Int>, lines: List<Double>, team: String? = null): List<MarketLine> =
+        lines.flatMap { line ->
+            val prefix = if (team == null) "" else team + " "
+            val over = values.count { it > line }
+            listOf(
+                MarketLine(prefix + "Más de " + line, over, values.size),
+                MarketLine(prefix + "Menos de " + line, values.size - over, values.size)
+            )
+        }
 
     private fun resultFor(game: PublicMatch, selectedHome: String): String {
         val selectedIsHome = sameTeam(game.home, selectedHome)
