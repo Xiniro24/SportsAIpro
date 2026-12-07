@@ -303,7 +303,7 @@ object OpenMatchdayRepository {
         if(rows.isEmpty()) return "No hay resultados históricos publicados para esta competición."
         fun percent(value:Int,total:Int)=if(total==0) "—" else String.format(Locale.US,"%.1f%%",100.0*value/total)
         fun team(name:String,homeOnly:Boolean):String {
-            val sample=rows.filter { if(homeOnly) it.optString("home_team").equals(name,true) else it.optString("away_team").equals(name,true) }
+            val sample=rows.filter { if(homeOnly) sameTeam(it.optString("home_team"),name) else sameTeam(it.optString("away_team"),name) }
             if(sample.isEmpty()) return "$name: sin muestra histórica en esta condición.\\n"
             var win=0; var draw=0; var loss=0; var o15=0; var o25=0; var o35=0; var btts=0; var cornersN=0; var corners9=0
             sample.forEach { r ->
@@ -321,7 +321,7 @@ object OpenMatchdayRepository {
                 "Ambos marcan: ${percent(btts,n)}\\n"+
                 (if(cornersN>0) "Más 8,5 córners: ${percent(corners9,cornersN)} (n=$cornersN)\\n" else "Córners: sin datos suficientes.\\n")
         }
-        val h2h=rows.filter { it.optString("home_team").equals(home,true) && it.optString("away_team").equals(away,true) }
+        val h2h=rows.filter { sameTeam(it.optString("home_team"),home) && sameTeam(it.optString("away_team"),away) }
         val h2hReport=if(h2h.isEmpty()) {
             "\\nENFRENTAMIENTOS DIRECTOS · $home como local vs $away\\nSin resultados publicados para este orden de localía en la temporada disponible.\\n"
         } else {
@@ -341,7 +341,7 @@ object OpenMatchdayRepository {
                 "Ambos marcan: ${percent(btts,h2h.size)}\\n"+
                 "Resultados: "+h2h.joinToString(" | ") { "${it.optString("datetime").take(10)} ${it.optInt("home_score")}-${it.optInt("away_score")}" }+"\\n"+
                 "Se mantiene el orden local/visitante seleccionado; no se mezclan los partidos con la localía invertida.\\n"+
-                "Cobertura: temporada 2026/27 publicada; el proveedor no ofrece temporadas anteriores en este conjunto de datos.\\n"
+                "Cobertura consultada: temporadas 2016–2025 y resultados publicados de 2026/27. El número exacto de enfrentamientos depende de los equipos y de los datos publicados.\\n"
         }
         return "FRECUENCIAS HISTÓRICAS · ${league.name}\\nFuente: Open-Matchday · temporada 2026/27\\nNo son probabilidades futuras ni garantía.\\n\\n"+
             team(home,true)+"\\n"+team(away,false)+h2hReport
@@ -384,7 +384,7 @@ object OpenMatchdayRepository {
             .filter {
                 val h=it.optString("home_team")
                 val a=it.optString("away_team")
-                h.equals(home,true) && a.equals(away,true)
+                sameTeam(h,home) && a.equals(away,true)
             }
             .sortedBy { it.optString("datetime") }
         fun pct(n:Int,total:Int)=if(total==0) "Sin datos" else String.format(Locale.US,"%.1f%%",100.0*n/total)
