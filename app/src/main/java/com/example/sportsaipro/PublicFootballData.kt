@@ -145,7 +145,7 @@ object MarketAnalysisEngine {
         val homeCornerValues = cornerRows.map { if (sameTeam(it.home, homeTeam)) it.homeCorners!! else it.awayCorners!! }
         val awayCornerValues = cornerRows.map { if (sameTeam(it.home, awayTeam)) it.homeCorners!! else it.awayCorners!! }
         cards += MarketCard("Córners por equipo", "Solo partidos con córners disponibles", overUnderPairs(homeCornerValues, listOf(2.5, 3.5), homeTeam)
-            .plus(overUnderPairs(awayCornerValues, listOf(2.5, 3.5), awayTeam))
+            .plus(overUnderPairs(awayCornerValues, listOf(2.5, 3.5), awayTeam)))
 
         val yellowRows = selected.filter { it.homeYellow != null && it.awayYellow != null }
         val yellowTotals = yellowRows.map { it.homeYellow!! + it.awayYellow!! }
