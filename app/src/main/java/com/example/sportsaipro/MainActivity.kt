@@ -211,6 +211,31 @@ class MainActivity : Activity() {
         } finally { connection?.disconnect() }
     }
 
+    private fun requestHeadToHead(homeId: Long, awayId: Long, key: String): JSONObject {
+        var connection: HttpURLConnection? = null
+        try {
+            val url = URL("https://api.sportsapipro.com/v1/football/games/h2h?competitor1=" + homeId + "&competitor2=" + awayId + "&numOfGames=10")
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 20000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("x-api-key", key)
+                setRequestProperty("User-Agent", "SportsAIPro-Android/5.0.6")
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) {
+                val message = try { JSONObject(body).optString("message", JSONObject(body).optString("error", "HTTP " + code)) } catch (_: Exception) { "HTTP " + code }
+                throw Exception("SportsAPI Pro H2H HTTP " + code + ": " + message)
+            }
+            val json = JSONObject(body)
+            if (!json.optBoolean("success", true)) throw Exception(json.optString("message", json.optString("error", "La API indicó un error.")))
+            return json
+        } finally { connection?.disconnect() }
+    }
+
     private fun addMatchCard(match: JSONObject,key: String) {
         val home = match.optString("home_team","Local")
         val away = match.optString("away_team","Visitante")
@@ -261,7 +286,7 @@ class MainActivity : Activity() {
                 val awayId = fixture.optLong("away_id", selectedAwayId).let { if (it > 0) it else selectedAwayId }
                 val leagueId = fixture.optLong("league_id", selectedLeagueId).let { if (it > 0) it else selectedLeagueId }
                 val h2hJson = if (homeId > 0 && awayId > 0) {
-                    try { request("/fixtures/h2h/" + homeId + "/" + awayId, key) } catch (e: Exception) { JSONObject().put("h2h_error", errorMessage(e)) }
+                    try { requestHeadToHead(homeId, awayId, key) } catch (e: Exception) { JSONObject().put("h2h_error", errorMessage(e)) }
                 } else JSONObject()
                 val standingsJson = if (leagueId > 0) {
                     try { request("/standings/" + leagueId, key) } catch (_: Exception) { JSONObject() }
