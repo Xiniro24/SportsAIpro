@@ -167,9 +167,8 @@ object OpenMatchdayRepository {
                 h.equals(home,true) && a.equals(away,true)
             }
             .sortedBy { it.optString("datetime") }
-            .takeLast(10)
         fun pct(n:Int,total:Int)=if(total==0) "Sin datos" else String.format(Locale.US,"%.1f%%",100.0*n/total)
-        if(rows.isEmpty()) return "ENFRENTAMIENTOS DIRECTOS · ${league.name}\nNo hay resultados publicados de enfrentamientos entre ${home} y ${away} en la temporada disponible.\nNo se muestran porcentajes inventados."
+        if(rows.isEmpty()) return "ENFRENTAMIENTOS DIRECTOS · ${league.name}\nNo hay resultados publicados de enfrentamientos entre ${home} y ${away} en los datos disponibles de la temporada.\nNo se muestran porcentajes inventados."
         fun scoreLine():String {
             val counts=linkedMapOf<String,Int>()
             rows.forEach { r ->
@@ -222,7 +221,7 @@ object OpenMatchdayRepository {
         }
         val out=StringBuilder()
         out.append("$title\n${league.name} · enfrentamientos directos\n")
-        out.append("Partidos analizados: ${rows.size} · últimos cara a cara disponibles\n")
+        out.append("Partidos analizados: ${rows.size} · todos los cara a cara publicados disponibles\n")
         out.append(standingsReport(league,home,away))
         out.append("Equipos: $home vs $away\n\n")
         when(marketId) {
@@ -316,7 +315,7 @@ object OpenMatchdayRepository {
         rows.forEach { r ->
             out.append("${r.optString("datetime").take(10)} · ${r.optString("home_team")} ${r.optInt("home_score")}-${r.optInt("away_score")} ${r.optString("away_team")}\\n")
         }
-        out.append("\\nMétodo: solo partidos $home (local) contra $away (visitante). Se excluyen expresamente los $away–$home. Frecuencias históricas, no predicciones ni garantías. Fuente: Open-Matchday.")
+        out.append("\\nMétodo: solo partidos $home (local) contra $away (visitante). Se excluyen expresamente los $away–$home. Frecuencias de todos los enfrentamientos publicados en la temporada 2026/27 disponibles en Open-Matchday; el archivo no incluye temporadas anteriores. No son predicciones ni garantías.")
         return out.toString()
     }
 
