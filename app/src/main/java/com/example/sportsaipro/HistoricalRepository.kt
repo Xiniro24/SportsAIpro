@@ -127,7 +127,7 @@ object HistoricalRepository {
             val a = get(it, "away_team_id")
             ((h == homeId && a == awayId) || (h == awayId && a == homeId)) &&
                 get(it, "home_goals").isNotBlank() && get(it, "away_goals").isNotBlank()
-        }.sortedByDescending { get(it, "local_date") }.take(10)
+        }.sortedByDescending { get(it, "local_date") }.take(5)
         if (matches.isEmpty()) return "No hay enfrentamientos directos históricos registrados para " + homeName + " y " + awayName + " en esta competición."
 
         val ids = matches.map { get(it, "match_id") }.toSet()
@@ -159,7 +159,8 @@ object HistoricalRepository {
             val displayedHome = if (matchHomeId == homeId) homeName else awayName
             val displayedAway = if (matchAwayId == awayId) awayName else homeName
             output.append(get(match, "local_date") + " · " + displayedHome + " " +
-                get(match, "home_goals") + "-" + get(match, "away_goals") + " " + displayedAway + "\n")
+                get(match, "home_goals") + "-" + get(match, "away_goals") + " " + displayedAway +
+                " · Campo: " + displayedHome + " (local)\n")
             metrics.forEach { metric ->
                 val key = metric.second
                 val rawHome = hs?.get(key).orEmpty()
@@ -171,6 +172,46 @@ object HistoricalRepository {
                 val second = theirs.toIntOrNull()
                 if (first != null && second != null && first >= 0 && second >= 0) totals[key]?.add(first + second)
             }
+        }
+        // Mercados de goles calculados con marcadores H2H completos.
+        val goalRows = matches.mapNotNull { match ->
+            val h = get(match, "home_goals").toIntOrNull()
+            val a = get(match, "away_goals").toIntOrNull()
+            if (h == null || a == null || h < 0 || a < 0) null
+            else {
+                val matchHomeId = get(match, "home_team_id")
+                val selectedHomeGoals = if (matchHomeId == homeId) h else a
+                val selectedAwayGoals = if (matchHomeId == homeId) a else h
+                Triple(h + a, selectedHomeGoals, selectedAwayGoals)
+            }
+        }
+        fun percent(hits: Int, sample: Int): String =
+            if (sample == 0) "ND" else "$hits/$sample (${hits * 100 / sample}%)"
+        output.append("\nGOLES · últimos enfrentamientos directos\n")
+        if (goalRows.isEmpty()) {
+            output.append("Goles: sin marcadores completos\n")
+        } else {
+            val totalsGoals = goalRows.map { it.first }
+            val sample = totalsGoals.size
+            output.append("Media de goles totales: " +
+                String.format(Locale.US, "%.2f", totalsGoals.average()) +
+                " · muestra $sample/${matches.size}\n")
+            listOf(0.5, 1.5, 2.5, 3.5).forEach { line ->
+                val hits = totalsGoals.count { it > line }
+                output.append("Más de $line goles: " + percent(hits, sample) + "\n")
+            }
+            val under25 = totalsGoals.count { it < 2.5 }
+            val btts = goalRows.count { it.second > 0 && it.third > 0 }
+            output.append("Menos de 2,5 goles: " + percent(under25, sample) + "\n")
+            output.append("Ambos equipos marcan: " + percent(btts, sample) + "\n")
+            val homeScored = goalRows.map { it.second }
+            val awayScored = goalRows.map { it.third }
+            output.append("Goles de $homeName: media " +
+                String.format(Locale.US, "%.2f", homeScored.average()) +
+                " · total " + homeScored.sum() + " · muestra $sample/$sample\n")
+            output.append("Goles de $awayName: media " +
+                String.format(Locale.US, "%.2f", awayScored.average()) +
+                " · total " + awayScored.sum() + " · muestra $sample/$sample\n")
         }
         output.append("\nRESUMEN DE MERCADOS · total de ambos equipos\n")
         metrics.forEach { metric ->
