@@ -96,49 +96,58 @@ object PublicFootballData {
 
 
     /**
-     * Retrieves real completed league matches from OpenLigaDB across seasons.
-     * Stops only after both selected clubs have ten matches or the archive is exhausted.
-     * OpenLigaDB data is community maintained; missing statistics remain null.
+     * Retrieves direct head-to-head matches using OpenLigaDB team IDs.
+     * Both club IDs are resolved in the selected competition/season; the API
+     * returns their direct meetings rather than each club's unrelated fixtures.
      */
-    fun loadRecentTeamMatches(shortcut: String, teamA: String, teamB: String,
-                              currentSeason: Int = 2026, limit: Int = 10): Pair<List<PublicFootballMatch>, List<PublicFootballMatch>> {
-        val a = mutableListOf<PublicFootballMatch>()
-        val b = mutableListOf<PublicFootballMatch>()
-        val seen = mutableSetOf<String>()
-        for (season in currentSeason downTo 2005) {
-            if (a.size >= limit && b.size >= limit) break
-            val url = "https://api.openligadb.de/getmatchdata/$shortcut/$season"
-            val payload = download(url)
-            val array = org.json.JSONArray(payload)
-            for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
-                if (!item.optBoolean("matchIsFinished", false)) continue
-                val t1 = item.optJSONObject("team1")?.optString("teamName").orEmpty()
-                val t2 = item.optJSONObject("team2")?.optString("teamName").orEmpty()
-                if (t1.isBlank() || t2.isBlank()) continue
-                val date = item.optString("matchDateTime").take(10)
-                val id = item.optString("matchID")
-                if (!seen.add(id)) continue
-                val resultArray = item.optJSONArray("matchResults") ?: org.json.JSONArray()
-                var ft1: Int? = null; var ft2: Int? = null
-                var ht1: Int? = null; var ht2: Int? = null
-                for (j in 0 until resultArray.length()) {
-                    val result = resultArray.optJSONObject(j) ?: continue
-                    val x = result.optInt("pointsTeam1", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
-                    val y = result.optInt("pointsTeam2", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
-                    val type = result.optInt("resultTypeID", -1)
-                    val name = result.optString("resultName", "").lowercase(Locale.ROOT)
-                    if (type == 2 || name.contains("end") || name.contains("final")) { ft1 = x; ft2 = y }
-                    if (type == 1 || name.contains("half") || name.contains("halb")) { ht1 = x; ht2 = y }
+    fun loadHeadToHeadHistory(shortcut: String, season: Int, selectedHome: String,
+                              selectedAway: String, limit: Int = 10): List<PublicFootballMatch> {
+        val teams = org.json.JSONArray(download("https://api.openligadb.de/getavailableteams/$shortcut/$season"))
+        fun findTeam(name: String): Int {
+            var found = -1
+            for (i in 0 until teams.length()) {
+                val team = teams.optJSONObject(i) ?: continue
+                if (normalize(team.optString("teamName")) == normalize(name)) {
+                    found = team.optInt("teamID", -1)
+                    break
                 }
-                if (ft1 == null || ft2 == null) continue
-                val match = PublicFootballMatch(date,t1,t2,ft1,ft2,ht1,ht2,null,null,null,null,null,null)
-                if (normalize(t1) == normalize(teamA) || normalize(t2) == normalize(teamA)) a.add(match)
-                if (normalize(t1) == normalize(teamB) || normalize(t2) == normalize(teamB)) b.add(match)
             }
-            a.sortByDescending { it.date }; b.sortByDescending { it.date }
+            if (found < 0) throw IllegalStateException("No se encontró el identificador de $name en esta competición.")
+            return found
         }
-        return Pair(a.take(limit), b.take(limit))
+        val homeId = findTeam(selectedHome)
+        val awayId = findTeam(selectedAway)
+        val array = org.json.JSONArray(download("https://api.openligadb.de/getmatchdata/$homeId/$awayId"))
+        val matches = mutableListOf<PublicFootballMatch>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            if (!item.optBoolean("matchIsFinished", false)) continue
+            val t1 = item.optJSONObject("team1")?.optString("teamName").orEmpty()
+            val t2 = item.optJSONObject("team2")?.optString("teamName").orEmpty()
+            if (normalize(t1) != normalize(selectedHome) && normalize(t1) != normalize(selectedAway)) continue
+            if (normalize(t2) != normalize(selectedHome) && normalize(t2) != normalize(selectedAway)) continue
+            val resultArray = item.optJSONArray("matchResults") ?: org.json.JSONArray()
+            var ft1: Int? = null; var ft2: Int? = null
+            var ht1: Int? = null; var ht2: Int? = null
+            for (j in 0 until resultArray.length()) {
+                val result = resultArray.optJSONObject(j) ?: continue
+                val x = result.optInt("pointsTeam1", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
+                val y = result.optInt("pointsTeam2", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
+                when (result.optInt("resultTypeID", -1)) {
+                    1 -> { ht1 = x; ht2 = y }
+                    2 -> { ft1 = x; ft2 = y }
+                }
+            }
+            if (ft1 == null || ft2 == null) continue
+            matches.add(PublicFootballMatch(
+                date = item.optString("matchDateTime").take(10),
+                home = t1, away = t2, ftHome = ft1, ftAway = ft2,
+                htHome = ht1, htAway = ht2,
+                homeCorners = null, awayCorners = null,
+                homeYellow = null, awayYellow = null, homeRed = null, awayRed = null
+            ))
+        }
+        return matches.sortedByDescending { it.date }.take(limit)
     }
 
     fun loadFixtures(folder: String): List<PublicTeamFixture> {
