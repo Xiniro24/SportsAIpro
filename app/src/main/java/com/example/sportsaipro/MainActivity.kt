@@ -25,7 +25,7 @@ class MainActivity : Activity() {
   val scroll=ScrollView(this); val page=LinearLayout(this).apply{orientation=1;setPadding(22,24,22,28);setBackgroundColor(bg)};scroll.addView(page)
   fun label(s:String,z:Float=15f,c:Int=Color.WHITE)=TextView(this).apply{text=s;textSize=z;setTextColor(c);setPadding(0,8,0,8)}
   fun heading(s:String){page.addView(label(s,19f,green))}
-  page.addView(label("SPORTSAIPRO 5.1.1",28f,green));page.addView(label("Análisis de fútbol · Fuentes públicas · Sin clave API",14f,Color.LTGRAY))
+  page.addView(label("SPORTSAIPRO 5.2.0",28f,green));page.addView(label("Análisis de fútbol · Fuentes públicas · Sin clave API",14f,Color.LTGRAY))
   heading("COMPETICIÓN");league=Spinner(this);page.addView(league);heading("PARTIDOS")
   date=EditText(this).apply{setText(today());textSize=18f;setTextColor(Color.WHITE);setPadding(14,8,14,8);setBackgroundColor(panel);isFocusable=false;isClickable=true}
   val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
@@ -66,16 +66,21 @@ class MainActivity : Activity() {
   }else card.addView(TextView(this).apply{text="Las estadísticas finales aún no existen para este partido.";setTextColor(Color.LTGRAY);textSize=13f})
   output.addView(card)
  }
- private fun showAnalysis(g:Game){val pair=currentGames.filter{(it.home.equals(g.home,true)&&it.away.equals(g.away,true))||(it.home.equals(g.away,true)&&it.away.equals(g.home,true))}.sortedByDescending{it.date}.take(10)
-  val s=StringBuilder("ESTADÍSTICAS DEL PARTIDO\n${g.home} vs ${g.away}\n\n")
-  val markets=listOf("Goles local" to "ft_home","Goles visitante" to "ft_away","Córners local" to "home_corners","Córners visitante" to "away_corners","Amarillas local" to "home_yellow","Amarillas visitante" to "away_yellow","Rojas local" to "home_red","Rojas visitante" to "away_red","Tiros local" to "home_shots","Tiros visitante" to "away_shots","Tiros a puerta local" to "home_target","Tiros a puerta visitante" to "away_target")
-  markets.forEach{(label,key)->s.append("$label: ${value(g,key)}\n")}
-  s.append("\nHISTORIAL DIRECTO DISPONIBLE EN ESTA TEMPORADA: ${pair.size} partidos\n")
-  if(pair.isEmpty())s.append("No hay enfrentamientos directos de esta pareja en el conjunto de datos consultado. No se inventan temporadas anteriores.\n")
-  pair.forEach{m->s.append("${m.date} · ${m.home} ${m.goalsH}-${m.goalsA} ${m.away}\n  Córners: ${value(m,"home_corners")}-${value(m,"away_corners")} · Amarillas: ${value(m,"home_yellow")}-${value(m,"away_yellow")} · Rojas: ${value(m,"home_red")}-${value(m,"away_red")}\n")}
-  val available=pair.filter{it.stats["home_corners"].orEmpty().isNotBlank()&&it.stats["away_corners"].orEmpty().isNotBlank()}
-  s.append("\nMuestra con córners completos: ${available.size} partidos. Los porcentajes de mercados solo se calcularán cuando haya una muestra suficiente y valores reales.")
-  android.app.AlertDialog.Builder(this).setTitle("Análisis detallado").setMessage(s.toString()).setPositiveButton("CERRAR",null).show()
+ private fun showAnalysis(g:Game){
+  val selected=leagues.getOrNull(league.selectedItemPosition)
+  if(selected==null){status.text="Selecciona una competición.";return}
+  status.text="Buscando enfrentamientos directos de temporadas anteriores..."
+  net.execute{
+   try{
+    val report=HistoricalRepository.analyze(this@MainActivity,selected.folder,g.home,g.away)
+    runOnUiThread{
+     status.text="Histórico consultado · ${g.home} vs ${g.away}"
+     android.app.AlertDialog.Builder(this@MainActivity).setTitle("Análisis histórico · 5.2.0").setMessage(report).setPositiveButton("CERRAR",null).show()
+    }
+   }catch(e:Exception){
+    runOnUiThread{status.text="No se pudo consultar el histórico: ${e.message}"}
+   }
+  }
  }
  override fun onDestroy(){net.shutdownNow();super.onDestroy()}
 }
