@@ -1,0 +1,192 @@
+package com.example.sportsaipro
+
+import android.content.Context
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.Normalizer
+import java.util.Locale
+import java.util.zip.ZipInputStream
+
+object HistoricalRepository {
+    private const val RELEASE = "11footy-2026-11-10"
+    private const val BASE = "https://github.com/fm-devlab/11footy-dataset/releases/download/" + RELEASE + "/"
+    private val archives = mapOf(
+        "ESP_1_la-liga" to "spain.la-liga.csv.zip",
+        "ESP_2_segunda-division" to "spain.segunda.csv.zip",
+        "ENG_1_premier-league" to "england.premier-league.csv.zip",
+        "ENG_2_championship" to "england.championship.csv.zip",
+        "GER_1_bundesliga" to "germany.bundesliga.csv.zip",
+        "GER_2_2-bundesliga" to "germany.2-bundesliga.csv.zip",
+        "ITA_1_serie-a" to "italy.serie-a.csv.zip",
+        "FRA_1_ligue-1" to "france.ligue-1.csv.zip",
+        "UEFA_1_champions-league" to "european-cups.champions-league.csv.zip",
+        "UEFA_1_europa-league" to "european-cups.europa-league.csv.zip",
+        "UEFA_1_conference-league" to "european-cups.conference-league.csv.zip"
+    )
+
+    private fun download(context: Context, name: String): File {
+        val dir = File(context.filesDir, "historical").apply { mkdirs() }
+        val target = File(dir, name)
+        if (target.exists() && target.length() > 100_000) return target
+        val partial = File(dir, name + ".part")
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(BASE + name).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 30000
+                readTimeout = 120000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "SportsAIPro-Android/5.2.0")
+            }
+            if (connection.responseCode !in 200..299) error("HTTP " + connection.responseCode)
+            connection.inputStream.use { input -> partial.outputStream().use { output -> input.copyTo(output) } }
+            if (partial.length() < 100_000) error("Descarga histórica incompleta")
+            if (target.exists()) target.delete()
+            check(partial.renameTo(target)) { "No se pudo guardar el histórico" }
+            return target
+        } finally {
+            connection?.disconnect()
+            if (partial.exists()) partial.delete()
+        }
+    }
+
+    private fun splitCsv(line: String): List<String> {
+        val result = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            if (ch == '"') {
+                if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+                    cell.append('"')
+                    i++
+                } else quoted = !quoted
+            } else if (ch == ',' && !quoted) {
+                result.add(cell.toString())
+                cell.setLength(0)
+            } else cell.append(ch)
+            i++
+        }
+        result.add(cell.toString())
+        return result
+    }
+
+    private fun readTable(file: File, tableName: String): List<Map<String, String>> {
+        ZipInputStream(file.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name.substringAfterLast('/') == tableName + ".csv") {
+                    val reader = BufferedReader(InputStreamReader(zip, Charsets.UTF_8))
+                    val header = reader.readLine() ?: return emptyList()
+                    val keys = splitCsv(header.removePrefix("\uFEFF"))
+                    val rows = mutableListOf<Map<String, String>>()
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isBlank()) continue
+                        val values = splitCsv(line)
+                        if (values.size == keys.size) {
+                            rows.add(keys.indices.associate { keys[it] to values[it] })
+                        }
+                    }
+                    return rows
+                }
+                zip.closeEntry()
+            }
+        }
+        error("No se encontró " + tableName + ".csv")
+    }
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9]"), "")
+
+    private fun get(row: Map<String, String>, key: String) = row[key].orEmpty().trim()
+
+    fun analyze(context: Context, folder: String, homeName: String, awayName: String): String {
+        val archiveName = archives[folder]
+            ?: return "Histórico no disponible para esta competición. No se mostrarán datos inventados."
+        val file = download(context, archiveName)
+        val teams = readTable(file, "teams")
+        fun locate(name: String) = teams.firstOrNull {
+            normalize(get(it, "name")) == normalize(name) ||
+                normalize(get(it, "short_name")) == normalize(name)
+        }
+        val homeTeam = locate(homeName)
+        val awayTeam = locate(awayName)
+        if (homeTeam == null || awayTeam == null) {
+            return "No se han identificado con seguridad los dos equipos en el archivo histórico. No se mostrarán estadísticas dudosas."
+        }
+        val homeId = get(homeTeam, "team_id")
+        val awayId = get(awayTeam, "team_id")
+        val matches = readTable(file, "matches").filter {
+            val h = get(it, "home_team_id")
+            val a = get(it, "away_team_id")
+            ((h == homeId && a == awayId) || (h == awayId && a == homeId)) &&
+                get(it, "home_goals").isNotBlank() && get(it, "away_goals").isNotBlank()
+        }.sortedByDescending { get(it, "local_date") }.take(10)
+        if (matches.isEmpty()) return "No hay enfrentamientos directos históricos registrados para " + homeName + " y " + awayName + " en esta competición."
+
+        val ids = matches.map { get(it, "match_id") }.toSet()
+        val statRows = readTable(file, "match_team_statistics").filter { get(it, "match_id") in ids }
+        val stats = statRows.groupBy { Pair(get(it, "match_id"), get(it, "team_id")) }
+        val metrics = listOf(
+            Pair("Córners", "corners"),
+            Pair("Amarillas", "yellow_cards"),
+            Pair("Rojas", "red_cards"),
+            Pair("Tiros", "shots"),
+            Pair("Tiros a puerta", "shots_on_target"),
+            Pair("Faltas", "fouls")
+        )
+        val totals = metrics.associate { it.second to mutableListOf<Int>() }
+        val output = StringBuilder()
+        output.append("HISTORIAL DIRECTO · ÚLTIMOS " + matches.size + " PARTIDOS\n")
+        output.append(homeName + " vs " + awayName + "\nFuente: 11footy\n\n")
+        matches.forEach { match ->
+            val matchId = get(match, "match_id")
+            val matchHomeId = get(match, "home_team_id")
+            val matchAwayId = get(match, "away_team_id")
+            fun teamStats(teamId: String): Map<String, String>? {
+                val rows = stats[Pair(matchId, teamId)].orEmpty()
+                return rows.firstOrNull { get(it, "layer") == "report" }
+                    ?: rows.firstOrNull { get(it, "layer") == "feed" }
+            }
+            val hs = teamStats(matchHomeId)
+            val as_ = teamStats(matchAwayId)
+            val displayedHome = if (matchHomeId == homeId) homeName else awayName
+            val displayedAway = if (matchAwayId == awayId) awayName else homeName
+            output.append(get(match, "local_date") + " · " + displayedHome + " " +
+                get(match, "home_goals") + "-" + get(match, "away_goals") + " " + displayedAway + "\n")
+            metrics.forEach { metric ->
+                val key = metric.second
+                val rawHome = hs?.get(key).orEmpty()
+                val rawAway = as_?.get(key).orEmpty()
+                val ours = if (matchHomeId == homeId) rawHome else rawAway
+                val theirs = if (matchHomeId == homeId) rawAway else rawHome
+                output.append("  " + metric.first + ": " + ours.ifBlank { "ND" } + " - " + theirs.ifBlank { "ND" } + "\n")
+                val first = ours.toIntOrNull()
+                val second = theirs.toIntOrNull()
+                if (first != null && second != null && first >= 0 && second >= 0) totals[key]?.add(first + second)
+            }
+        }
+        output.append("\nRESUMEN DE MERCADOS · total de ambos equipos\n")
+        metrics.forEach { metric ->
+            val values = totals[metric.second].orEmpty()
+            if (values.isEmpty()) {
+                output.append(metric.first + ": sin datos completos\n")
+            } else {
+                val average = values.average()
+                val threshold = if (metric.second in setOf("corners", "shots", "shots_on_target", "fouls")) 8 else 2
+                val hits = values.count { it > threshold }
+                output.append(metric.first + ": media " + String.format(Locale.US, "%.2f", average) +
+                    " · muestra " + values.size + "/" + matches.size + " · más de " + threshold +
+                    ": " + hits + "/" + values.size + " (" + (hits * 100 / values.size) + "%)\n")
+            }
+        }
+        output.append("\nND = no disponible. Se priorizan datos 'report'; si faltan, se usa 'feed'. Licencia 11footy: CC BY-NC 4.0, uso no comercial.")
+        return output.toString()
+    }
+}
