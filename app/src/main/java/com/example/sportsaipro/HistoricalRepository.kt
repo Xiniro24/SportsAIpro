@@ -38,7 +38,7 @@ object HistoricalRepository {
                 connectTimeout = 30000
                 readTimeout = 120000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "SportsAIPro-Android/5.2.0")
+                setRequestProperty("User-Agent", "SportsAIPro-Android/5.2.1")
             }
             if (connection.responseCode !in 200..299) error("HTTP " + connection.responseCode)
             connection.inputStream.use { input -> partial.outputStream().use { output -> input.copyTo(output) } }
