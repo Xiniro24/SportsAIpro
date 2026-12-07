@@ -126,6 +126,33 @@ object OpenMatchdayRepository {
             team(home,true)+"\\n"+team(away,false)
     }
 
+    private fun standingsReport(league:League, home:String, away:String):String {
+        val played=parse(download("\${BASE}/\${league.folder}/results_2627.csv"))
+            .filter { !it.isNull("home_score") && !it.isNull("away_score") }
+        if(played.isEmpty()) return "CLASIFICACIÓN ACTUAL\nSin datos de clasificación publicados.\n"
+        data class TeamRow(var played:Int=0,var won:Int=0,var drawn:Int=0,var lost:Int=0,var gf:Int=0,var ga:Int=0,var points:Int=0)
+        val table=linkedMapOf<String,TeamRow>()
+        played.forEach { match ->
+            val h=match.optString("home_team"); val a=match.optString("away_team")
+            val hs=match.optInt("home_score"); val ascore=match.optInt("away_score")
+            val ht=table.getOrPut(h){TeamRow()}; val at=table.getOrPut(a){TeamRow()}
+            ht.played++; at.played++; ht.gf+=hs; ht.ga+=ascore; at.gf+=ascore; at.ga+=hs
+            when { hs>ascore -> {ht.won++;ht.points+=3;at.lost++}
+                hs<ascore -> {at.won++;at.points+=3;ht.lost++}
+                else -> {ht.drawn++;at.drawn++;ht.points++;at.points++} }
+        }
+        val ordered=table.entries.sortedWith(compareByDescending<Map.Entry<String,TeamRow>>{it.value.points}
+            .thenByDescending{it.value.gf-it.value.ga}.thenByDescending{it.value.gf})
+        fun line(team:String):String {
+            val pos=ordered.indexOfFirst { it.key.equals(team,true) }
+            if(pos<0) return "$team: sin posición publicada"
+            val row=ordered[pos].value
+            return "\${pos+1}º · $team · \${row.points} pts · \${row.played} PJ · DG \${row.gf-row.ga}"
+        }
+        return "CLASIFICACIÓN ACTUAL · \${league.name}\n\${line(home)}\n\${line(away)}\n" +
+            "Tabla calculada con resultados publicados; desempate por diferencia de goles y goles a favor.\n\n"
+    }
+
     /**
      * Historial direccional: solo partidos en los que el equipo seleccionado como
      * local recibió al equipo seleccionado como visitante. Nunca mezcla el orden inverso.
@@ -196,6 +223,7 @@ object OpenMatchdayRepository {
         val out=StringBuilder()
         out.append("$title\n${league.name} · enfrentamientos directos\n")
         out.append("Partidos analizados: ${rows.size} · últimos cara a cara disponibles\n")
+        out.append(standingsReport(league,home,away))
         out.append("Equipos: $home vs $away\n\n")
         when(marketId) {
             "MKT_1X2" -> out.append(outcomes()).append("\n")
