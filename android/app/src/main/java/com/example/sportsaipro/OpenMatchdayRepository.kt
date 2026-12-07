@@ -127,58 +127,59 @@ object OpenMatchdayRepository {
     }
 
     /**
-     * Devuelve frecuencias observadas para un mercado concreto usando solo
-     * los últimos 10 resultados en casa del local y fuera del visitante.
-     * Nunca convierte ausencia de datos en un 0%.
+     * Frecuencias de enfrentamientos directos: últimos partidos entre ambos equipos,
+     * sin separar por localía. Se incluyen ambos órdenes (A-B y B-A).
      */
     fun marketReport(leagueId:Int, home:String, away:String, marketId:String):String {
         val league=leagues.firstOrNull { it.id==leagueId } ?: return "Competición no identificada."
         val rows=parse(download("${BASE}/${league.folder}/results_2627.csv"))
             .filter { !it.isNull("home_score") && !it.isNull("away_score") }
+            .filter {
+                val h=it.optString("home_team")
+                val a=it.optString("away_team")
+                (h.equals(home,true) && a.equals(away,true)) ||
+                (h.equals(away,true) && a.equals(home,true))
+            }
             .sortedBy { it.optString("datetime") }
-        if(rows.isEmpty()) return "No hay resultados históricos publicados para esta competición."
-        val homeRows=rows.filter { it.optString("home_team").equals(home,true) }.takeLast(10)
-        val awayRows=rows.filter { it.optString("away_team").equals(away,true) }.takeLast(10)
+            .takeLast(10)
         fun pct(n:Int,total:Int)=if(total==0) "Sin datos" else String.format(Locale.US,"%.1f%%",100.0*n/total)
-        fun scoreLine(sample:List<JSONObject>, perspectiveHome:Boolean):String {
-            if(sample.isEmpty()) return "Sin muestra histórica suficiente."
+        if(rows.isEmpty()) return "ENFRENTAMIENTOS DIRECTOS · ${league.name}\nNo hay resultados publicados de enfrentamientos entre ${home} y ${away} en la temporada disponible.\nNo se muestran porcentajes inventados."
+        fun scoreLine():String {
             val counts=linkedMapOf<String,Int>()
-            sample.forEach { r ->
-                val h=r.optInt("home_score"); val a=r.optInt("away_score")
-                val score=if(perspectiveHome) "$h-$a" else "$a-$h"
+            rows.forEach { r ->
+                val score="${r.optInt("home_score")}-${r.optInt("away_score")}"
                 counts[score]=(counts[score] ?: 0)+1
             }
             return counts.entries.sortedByDescending { it.value }.take(5)
-                .joinToString("\n") { "${it.key}: ${pct(it.value,sample.size)} ( ${it.value}/${sample.size} )" }
+                .joinToString("\n") { "${it.key}: ${pct(it.value,rows.size)} (${it.value}/${rows.size})" }
         }
-        fun outcomes(sample:List<JSONObject>, perspectiveHome:Boolean):String {
-            if(sample.isEmpty()) return "Sin muestra histórica suficiente."
+        fun outcomes():String {
             var wins=0; var draws=0; var losses=0
-            sample.forEach { r ->
-                val h=r.optInt("home_score"); val a=r.optInt("away_score")
-                val gf=if(perspectiveHome) h else a; val ga=if(perspectiveHome) a else h
-                if(gf>ga) wins++ else if(gf==ga) draws++ else losses++
+            rows.forEach { r ->
+                val h=r.optString("home_team")
+                val homeScore=r.optInt("home_score"); val awayScore=r.optInt("away_score")
+                val userTeamScore=if(h.equals(home,true)) homeScore else awayScore
+                val opponentScore=if(h.equals(home,true)) awayScore else homeScore
+                if(userTeamScore>opponentScore) wins++ else if(userTeamScore==opponentScore) draws++ else losses++
             }
-            return "Victoria ${pct(wins,sample.size)} · Empate ${pct(draws,sample.size)} · Derrota ${pct(losses,sample.size)} (n=${sample.size})"
+            return "Victorias de ${home}: ${pct(wins,rows.size)} · Empates: ${pct(draws,rows.size)} · Victorias de ${away}: ${pct(losses,rows.size)} (n=${rows.size})"
         }
-        fun totalLine(sample:List<JSONObject>, threshold:Int, over:Boolean):String {
-            if(sample.isEmpty()) return "Sin muestra histórica suficiente."
-            val n=sample.count { r ->
+        fun totalLine(threshold:Int, over:Boolean):String {
+            val n=rows.count { r ->
                 val total=r.optInt("home_score")+r.optInt("away_score")
                 if(over) total>threshold else total<=threshold
             }
-            return "${pct(n,sample.size)} ($n/${sample.size})"
+            return "${pct(n,rows.size)} ($n/${rows.size})"
         }
-        fun btts(sample:List<JSONObject>, yes:Boolean):String {
-            if(sample.isEmpty()) return "Sin muestra histórica suficiente."
-            val n=sample.count { r -> (r.optInt("home_score")>0 && r.optInt("away_score")>0)==yes }
-            return "${pct(n,sample.size)} ($n/${sample.size})"
+        fun btts(yes:Boolean):String {
+            val n=rows.count { r -> (r.optInt("home_score")>0 && r.optInt("away_score")>0)==yes }
+            return "${pct(n,rows.size)} ($n/${rows.size})"
         }
-        fun statTotal(sample:List<JSONObject>, homeField:String, awayField:String, threshold:Int):String {
-            val valid=sample.filter { !it.isNull(homeField) && !it.isNull(awayField) }
+        fun statTotal(homeField:String, awayField:String, threshold:Int):String {
+            val valid=rows.filter { !it.isNull(homeField) && !it.isNull(awayField) }
             if(valid.isEmpty()) return "Sin datos publicados."
             val n=valid.count { it.optInt(homeField)+it.optInt(awayField)>threshold }
-            return "${pct(n,valid.size)} ($n/${valid.size}; solo partidos con dato)"
+            return "${pct(n,valid.size)} ($n/${valid.size}; partidos con dato)"
         }
         val title=when(marketId) {
             "MKT_1X2" -> "1X2 · Resultado final"
@@ -194,52 +195,36 @@ object OpenMatchdayRepository {
             else -> "Mercado"
         }
         val out=StringBuilder()
-        out.append("$title\n${league.name} · temporada 2026/27\n")
-        out.append("Local: $home · últimos partidos en casa (n=${homeRows.size})\n")
-        out.append("Visitante: $away · últimos partidos fuera (n=${awayRows.size})\n\n")
+        out.append("$title\n${league.name} · enfrentamientos directos\n")
+        out.append("Partidos analizados: ${rows.size} · últimos cara a cara disponibles\n")
+        out.append("Equipos: $home vs $away\n\n")
         when(marketId) {
-            "MKT_1X2" -> {
-                out.append("LOCAL · ${outcomes(homeRows,true)}\n")
-                out.append("VISITANTE · ${outcomes(awayRows,false)}\n")
-            }
+            "MKT_1X2" -> out.append(outcomes()).append("\n")
             "MKT_DOUBLE" -> {
-                fun double(sample:List<JSONObject>, perspectiveHome:Boolean, mode:String):String {
-                    if(sample.isEmpty()) return "Sin datos"
-                    val n=sample.count { r ->
-                        val h=r.optInt("home_score"); val a=r.optInt("away_score")
-                        val gf=if(perspectiveHome) h else a; val ga=if(perspectiveHome) a else h
-                        when(mode) { "1X" -> gf>=ga; "X2" -> gf<=ga; else -> gf!=ga }
-                    }
-                    return "${pct(n,sample.size)} ($n/${sample.size})"
+                var oneX=0; var xTwo=0; var twelve=0
+                rows.forEach { r ->
+                    val h=r.optString("home_team")
+                    val hs=r.optInt("home_score"); val ascore=r.optInt("away_score")
+                    val hsUser=if(h.equals(home,true)) hs else ascore
+                    val asUser=if(h.equals(home,true)) ascore else hs
+                    if(hsUser>=asUser) oneX++
+                    if(hsUser<=asUser) xTwo++
+                    if(hsUser!=asUser) twelve++
                 }
-                out.append("LOCAL · 1X: ${double(homeRows,true,"1X")} · 12: ${double(homeRows,true,"12")}\n")
-                out.append("VISITANTE · X2: ${double(awayRows,false,"X2")} · 12: ${double(awayRows,false,"12")}\n")
+                out.append("1X (no pierde ${home}): ${pct(oneX,rows.size)}\n")
+                out.append("X2 (no pierde ${away}): ${pct(xTwo,rows.size)}\n")
+                out.append("12 (sin empate): ${pct(twelve,rows.size)}\n")
             }
             "MKT_GOALS_05","MKT_GOALS_15","MKT_GOALS_25","MKT_GOALS_35" -> {
-                val threshold=when(marketId) { "MKT_GOALS_05"->0; "MKT_GOALS_15"->1; "MKT_GOALS_25"->2; else->3 }
-                listOf("LOCAL" to homeRows,"VISITANTE" to awayRows).forEach { (name,sample) ->
-                    out.append("$name · Más de ${threshold},5: ${totalLine(sample,threshold,true)} · Menos de ${threshold},5: ${totalLine(sample,threshold,false)}\n")
-                }
+                val t=when(marketId) { "MKT_GOALS_05"->0; "MKT_GOALS_15"->1; "MKT_GOALS_25"->2; else->3 }
+                out.append("Más de ${t},5 goles: ${totalLine(t,true)}\nMenos de ${t},5 goles: ${totalLine(t,false)}\n")
             }
-            "MKT_BTTS" -> listOf("LOCAL" to homeRows,"VISITANTE" to awayRows).forEach { (name,sample) ->
-                out.append("$name · Sí: ${btts(sample,true)} · No: ${btts(sample,false)}\n")
-            }
-            "MKT_SCORE" -> {
-                out.append("Marcadores más repetidos del local (marcador del partido):\n${scoreLine(homeRows,true)}\n\n")
-                out.append("Marcadores más repetidos del visitante (desde su perspectiva):\n${scoreLine(awayRows,false)}\n")
-            }
-            "MKT_CORNERS" -> {
-                out.append("Más de 8,5 córners totales:\n")
-                out.append("Local: ${statTotal(homeRows,"home_corners","away_corners",8)}\n")
-                out.append("Visitante: ${statTotal(awayRows,"home_corners","away_corners",8)}\n")
-            }
-            "MKT_CARDS" -> {
-                out.append("Más de 3,5 tarjetas amarillas totales:\n")
-                out.append("Local: ${statTotal(homeRows,"home_yellow","away_yellow",3)}\n")
-                out.append("Visitante: ${statTotal(awayRows,"home_yellow","away_yellow",3)}\n")
-            }
+            "MKT_BTTS" -> out.append("Sí: ${btts(true)}\nNo: ${btts(false)}\n")
+            "MKT_SCORE" -> out.append("Marcadores más repetidos:\n${scoreLine()}\n")
+            "MKT_CORNERS" -> out.append("Más de 8,5 córners totales: ${statTotal("home_corners","away_corners",8)}\n")
+            "MKT_CARDS" -> out.append("Más de 3,5 tarjetas amarillas: ${statTotal("home_yellow","away_yellow",3)}\n")
         }
-        out.append("\nMétodo: frecuencias observadas, no predicciones ni garantías. Muestras separadas: local en casa y visitante fuera. Fuente: Open-Matchday.")
+        out.append("\nMétodo: solo enfrentamientos directos entre ambos equipos, en cualquier orden de localía. Frecuencias históricas, no predicciones ni garantías. Fuente: Open-Matchday.")
         return out.toString()
     }
 
