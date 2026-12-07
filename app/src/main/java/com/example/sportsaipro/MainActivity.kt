@@ -88,7 +88,19 @@ class MainActivity : Activity() {
         })
         heading("PARTIDOS")
         matchDate = field("Fecha YYYY-MM-DD",today())
-        page.addView(matchDate)
+        matchDate.isFocusable = false
+        matchDate.isClickable = true
+        val dateRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        dateRow.addView(matchDate, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        dateRow.addView(Button(this).apply {
+            text = "CALENDARIO"
+            setOnClickListener { showDatePicker() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        matchDate.setOnClickListener { showDatePicker() }
+        page.addView(dateRow)
         page.addView(Button(this).apply {
             text = "CARGAR PARTIDOS DE LA FECHA"
             setOnClickListener { loadMatches(false) }
@@ -106,6 +118,25 @@ class MainActivity : Activity() {
         page.addView(output)
         page.addView(label("Fuente: SportAPI. Las estadísticas solo se muestran cuando el proveedor las devuelve. La API no ofrece cuotas de apuestas ni xG. No se presentan estimaciones como aciertos verificados. La aplicación no realiza apuestas.",12f,Color.YELLOW))
         setContentView(scroll)
+    }
+
+    private fun showDatePicker() {
+        val current = matchDate.text.toString().trim()
+        val parsed = try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(current)
+        } catch (_: Exception) { null }
+        val calendar = java.util.Calendar.getInstance()
+        if (parsed != null) calendar.time = parsed
+        android.app.DatePickerDialog(
+            this,
+            { _, year, month, day ->
+                matchDate.setText(String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day))
+                showStatus("Fecha seleccionada. Pulsa CARGAR PARTIDOS DE LA FECHA.")
+            },
+            calendar.get(java.util.Calendar.YEAR),
+            calendar.get(java.util.Calendar.MONTH),
+            calendar.get(java.util.Calendar.DAY_OF_MONTH)
+        ).show()
     }
 
     private fun today(): String = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
