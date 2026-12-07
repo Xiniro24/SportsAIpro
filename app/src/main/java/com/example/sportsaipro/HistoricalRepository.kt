@@ -141,7 +141,16 @@ object HistoricalRepository {
             Pair("Tiros a puerta", "shots_on_target"),
             Pair("Faltas", "fouls")
         )
+        // Totales por partido: solo se contabilizan cuando existen los datos de ambos equipos.
         val totals = metrics.associate { it.second to mutableListOf<Int>() }
+        val marketLines = mapOf(
+            "corners" to 8.5,
+            "yellow_cards" to 3.5,
+            "red_cards" to 0.5,
+            "shots" to 21.5,
+            "shots_on_target" to 7.5,
+            "fouls" to 22.5
+        )
         val output = StringBuilder()
         output.append("HISTORIAL DIRECTO · ÚLTIMOS " + matches.size + " PARTIDOS\n")
         output.append(homeName + " vs " + awayName + "\nFuente: 11footy\n\n")
@@ -170,7 +179,9 @@ object HistoricalRepository {
                 output.append("  " + metric.first + ": " + ours.ifBlank { "ND" } + " - " + theirs.ifBlank { "ND" } + "\n")
                 val first = ours.toIntOrNull()
                 val second = theirs.toIntOrNull()
-                if (first != null && second != null && first >= 0 && second >= 0) totals[key]?.add(first + second)
+                if (first != null && second != null && first >= 0 && second >= 0) {
+                    totals[key]?.add(first + second)
+                }
             }
         }
         // Mercados de goles calculados con marcadores H2H completos.
@@ -226,17 +237,19 @@ object HistoricalRepository {
                 " · total " + awayScored.sum() + " · muestra $sample/$sample\n")
         }
         output.append("\nRESUMEN DE MERCADOS · total de ambos equipos\n")
+        output.append("Frecuencias observadas en los H2H disponibles; no son predicciones.\n")
         metrics.forEach { metric ->
             val values = totals[metric.second].orEmpty()
-            if (values.isEmpty()) {
-                output.append(metric.first + ": sin datos completos\n")
+            val line = marketLines[metric.second]
+            if (values.isEmpty() || line == null) {
+                output.append(metric.first + ": ND (sin datos completos)\n")
             } else {
                 val average = values.average()
-                val threshold = if (metric.second in setOf("corners", "shots", "shots_on_target", "fouls")) 8 else 2
-                val hits = values.count { it > threshold }
-                output.append(metric.first + ": media " + String.format(Locale.US, "%.2f", average) +
-                    " · muestra " + values.size + "/" + matches.size + " · más de " + threshold +
-                    ": " + hits + "/" + values.size + " (" + (hits * 100 / values.size) + "%)\n")
+                val hits = values.count { it > line }
+                output.append(metric.first + " totales: media " +
+                    String.format(Locale.US, "%.2f", average) +
+                    " · más de $line: " + percent(hits, values.size) +
+                    " · muestra " + values.size + "/" + matches.size + "\n")
             }
         }
         output.append("\nND = no disponible. Se priorizan datos 'report'; si faltan, se usa 'feed'. Licencia 11footy: CC BY-NC 4.0, uso no comercial.")
