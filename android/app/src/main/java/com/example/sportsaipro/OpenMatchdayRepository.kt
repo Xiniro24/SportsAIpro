@@ -127,8 +127,8 @@ object OpenMatchdayRepository {
     }
 
     /**
-     * Frecuencias de enfrentamientos directos: últimos partidos entre ambos equipos,
-     * sin separar por localía. Se incluyen ambos órdenes (A-B y B-A).
+     * Historial direccional: solo partidos en los que el equipo seleccionado como
+     * local recibió al equipo seleccionado como visitante. Nunca mezcla el orden inverso.
      */
     fun marketReport(leagueId:Int, home:String, away:String, marketId:String):String {
         val league=leagues.firstOrNull { it.id==leagueId } ?: return "Competición no identificada."
@@ -137,8 +137,7 @@ object OpenMatchdayRepository {
             .filter {
                 val h=it.optString("home_team")
                 val a=it.optString("away_team")
-                (h.equals(home,true) && a.equals(away,true)) ||
-                (h.equals(away,true) && a.equals(home,true))
+                h.equals(home,true) && a.equals(away,true)
             }
             .sortedBy { it.optString("datetime") }
             .takeLast(10)
@@ -224,8 +223,9 @@ object OpenMatchdayRepository {
             "MKT_CORNERS" -> out.append("Más de 8,5 córners totales: ${statTotal("home_corners","away_corners",8)}\n")
             "MKT_CARDS" -> out.append("Más de 3,5 tarjetas amarillas: ${statTotal("home_yellow","away_yellow",3)}\n")
         }
-        val homeVenueRows=rows.filter { it.optString("home_team").equals(home,true) }
-        val awayVenueRows=rows.filter { it.optString("home_team").equals(away,true) }
+        // La fuente CSV no publica el nombre del estadio. La orientación del partido
+        // sí queda garantizada: todos los registros son home vs away, nunca al revés.
+        val homeVenueRows=rows
         fun venueSummary(sample:List<JSONObject>, venue:String):String {
             if(sample.isEmpty()) return "$venue: sin enfrentamientos registrados.\\n"
             val n=sample.size
@@ -281,10 +281,14 @@ object OpenMatchdayRepository {
             }
             return "$venue (n=$n): $line\\n"
         }
-        out.append("\\nDESGLOSE POR ESTADIO\\n")
-        out.append(venueSummary(homeVenueRows,"En el estadio de $home"))
-        out.append(venueSummary(awayVenueRows,"En el estadio de $away"))
-        out.append("\nMétodo: solo enfrentamientos directos entre ambos equipos, en cualquier orden de localía. Frecuencias históricas, no predicciones ni garantías. Fuente: Open-Matchday.")
+        out.append("\\nHISTORIAL EN EL ORDEN SELECCIONADO\\n")
+        out.append(venueSummary(homeVenueRows,"$home como LOCAL frente a $away"))
+        out.append("El CSV no facilita el nombre exacto del estadio; se identifica el campo por el equipo que figura como local.\\n")
+        out.append("Partidos incluidos:\\n")
+        rows.forEach { r ->
+            out.append("\${r.optString("datetime").take(10)} · \${r.optString("home_team")} \${r.optInt("home_score")}-\${r.optInt("away_score")} \${r.optString("away_team")}\\n")
+        }
+        out.append("\\nMétodo: solo partidos $home (local) contra $away (visitante). Se excluyen expresamente los $away–$home. Frecuencias históricas, no predicciones ni garantías. Fuente: Open-Matchday.")
         return out.toString()
     }
 
