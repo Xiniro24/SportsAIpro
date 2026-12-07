@@ -224,6 +224,66 @@ object OpenMatchdayRepository {
             "MKT_CORNERS" -> out.append("Más de 8,5 córners totales: ${statTotal("home_corners","away_corners",8)}\n")
             "MKT_CARDS" -> out.append("Más de 3,5 tarjetas amarillas: ${statTotal("home_yellow","away_yellow",3)}\n")
         }
+        val homeVenueRows=rows.filter { it.optString("home_team").equals(home,true) }
+        val awayVenueRows=rows.filter { it.optString("home_team").equals(away,true) }
+        fun venueSummary(sample:List<JSONObject>, venue:String):String {
+            if(sample.isEmpty()) return "$venue: sin enfrentamientos registrados.\\n"
+            val n=sample.size
+            fun countPct(count:Int) = "${pct(count,n)} ($count/$n)"
+            val line=when(marketId) {
+                "MKT_1X2" -> {
+                    var w=0; var d=0; var l=0
+                    sample.forEach { r ->
+                        val isHome=r.optString("home_team").equals(home,true)
+                        val hs=r.optInt("home_score"); val ascore=r.optInt("away_score")
+                        val us=if(isHome) hs else ascore; val them=if(isHome) ascore else hs
+                        if(us>them) w++ else if(us==them) d++ else l++
+                    }
+                    "Victoria $home ${countPct(w)} · Empate ${countPct(d)} · Victoria $away ${countPct(l)}"
+                }
+                "MKT_DOUBLE" -> {
+                    var oneX=0; var xTwo=0; var twelve=0
+                    sample.forEach { r ->
+                        val isHome=r.optString("home_team").equals(home,true)
+                        val hs=r.optInt("home_score"); val ascore=r.optInt("away_score")
+                        val us=if(isHome) hs else ascore; val them=if(isHome) ascore else hs
+                        if(us>=them) oneX++
+                        if(us<=them) xTwo++
+                        if(us!=them) twelve++
+                    }
+                    "1X ${countPct(oneX)} · X2 ${countPct(xTwo)} · 12 ${countPct(twelve)}"
+                }
+                "MKT_GOALS_05","MKT_GOALS_15","MKT_GOALS_25","MKT_GOALS_35" -> {
+                    val t=when(marketId) { "MKT_GOALS_05"->0; "MKT_GOALS_15"->1; "MKT_GOALS_25"->2; else->3 }
+                    val over=sample.count { it.optInt("home_score")+it.optInt("away_score")>t }
+                    "Más de ${t},5: ${countPct(over)} · Menos de ${t},5: ${countPct(n-over)}"
+                }
+                "MKT_BTTS" -> {
+                    val yes=sample.count { it.optInt("home_score")>0 && it.optInt("away_score")>0 }
+                    "Sí ${countPct(yes)} · No ${countPct(n-yes)}"
+                }
+                "MKT_SCORE" -> {
+                    val top=sample.groupingBy { "${it.optInt("home_score")}-${it.optInt("away_score")}" }.eachCount()
+                        .entries.sortedByDescending { it.value }.take(3)
+                    "Marcadores: "+top.joinToString(" · ") { "${it.key} ${countPct(it.value)}" }
+                }
+                "MKT_CORNERS" -> {
+                    val valid=sample.filter { !it.isNull("home_corners") && !it.isNull("away_corners") }
+                    if(valid.isEmpty()) "Córners: sin datos publicados"
+                    else "Más de 8,5: ${pct(valid.count { it.optInt("home_corners")+it.optInt("away_corners")>8 },valid.size)} (n=${valid.size})"
+                }
+                "MKT_CARDS" -> {
+                    val valid=sample.filter { !it.isNull("home_yellow") && !it.isNull("away_yellow") }
+                    if(valid.isEmpty()) "Tarjetas: sin datos publicados"
+                    else "Más de 3,5: ${pct(valid.count { it.optInt("home_yellow")+it.optInt("away_yellow")>3 },valid.size)} (n=${valid.size})"
+                }
+                else -> "Sin desglose disponible"
+            }
+            return "$venue (n=$n): $line\\n"
+        }
+        out.append("\\nDESGLOSE POR ESTADIO\\n")
+        out.append(venueSummary(homeVenueRows,"En el estadio de $home"))
+        out.append(venueSummary(awayVenueRows,"En el estadio de $away"))
         out.append("\nMétodo: solo enfrentamientos directos entre ambos equipos, en cualquier orden de localía. Frecuencias históricas, no predicciones ni garantías. Fuente: Open-Matchday.")
         return out.toString()
     }
