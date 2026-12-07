@@ -182,7 +182,7 @@ object PublicFootballData {
                 (c == '\n' || c == '\r') && !quoted -> {
                     if (c == '\r' && i + 1 < source.length && source[i + 1] == '\n') i++
                     row.add(cell.toString()); cell.setLength(0)
-                    if (row.any { it.isNotNotBlank() }) result.add(row)
+                    if (row.any { it.isNotBlank() }) result.add(row)
                     row = mutableListOf()
                 }
                 else -> cell.append(c)
@@ -191,10 +191,8 @@ object PublicFootballData {
         }
         if (cell.isNotEmpty() || row.isNotEmpty()) {
             row.add(cell.toString())
-            if (row.any { it.isNotNotBlank() }) result.add(row)
+            if (row.any { it.isNotBlank() }) result.add(row)
         }
         return result
     }
-
-    private fun String.isNotNotBlank(): Boolean = isNotBlank()
 }
