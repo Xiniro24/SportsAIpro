@@ -122,8 +122,30 @@ object OpenMatchdayRepository {
                 "Ambos marcan: ${percent(btts,n)}\\n"+
                 (if(cornersN>0) "Más 8,5 córners: ${percent(corners9,cornersN)} (n=$cornersN)\\n" else "Córners: sin datos suficientes.\\n")
         }
+        val h2h=rows.filter { it.optString("home_team").equals(home,true) && it.optString("away_team").equals(away,true) }
+        val h2hReport=if(h2h.isEmpty()) {
+            "\\nENFRENTAMIENTOS DIRECTOS · $home como local vs $away\\nSin resultados publicados para este orden de localía en la temporada disponible.\\n"
+        } else {
+            var hw=0; var hd=0; var aw=0; var over15=0; var over25=0; var over35=0; var btts=0
+            h2h.forEach { r ->
+                val hs=r.optInt("home_score"); val ascore=r.optInt("away_score")
+                if(hs>ascore) hw++ else if(hs==ascore) hd++ else aw++
+                if(hs+ascore>=2) over15++
+                if(hs+ascore>=3) over25++
+                if(hs+ascore>=4) over35++
+                if(hs>0 && ascore>0) btts++
+            }
+            "\\nENFRENTAMIENTOS DIRECTOS · $home como local vs $away\\n"+
+                "Todos los partidos publicados: ${h2h.size}\\n"+
+                "Victoria $home: ${percent(hw,h2h.size)} · Empate: ${percent(hd,h2h.size)} · Victoria $away: ${percent(aw,h2h.size)}\\n"+
+                "Más de 1,5 goles: ${percent(over15,h2h.size)} · Más de 2,5: ${percent(over25,h2h.size)} · Más de 3,5: ${percent(over35,h2h.size)}\\n"+
+                "Ambos marcan: ${percent(btts,h2h.size)}\\n"+
+                "Resultados: "+h2h.joinToString(" | ") { "${it.optString("datetime").take(10)} ${it.optInt("home_score")}-${it.optInt("away_score")}" }+"\\n"+
+                "Se mantiene el orden local/visitante seleccionado; no se mezclan los partidos con la localía invertida.\\n"+
+                "Cobertura: temporada 2026/27 publicada; el proveedor no ofrece temporadas anteriores en este conjunto de datos.\\n"
+        }
         return "FRECUENCIAS HISTÓRICAS · ${league.name}\\nFuente: Open-Matchday · temporada 2026/27\\nNo son probabilidades futuras ni garantía.\\n\\n"+
-            team(home,true)+"\\n"+team(away,false)
+            team(home,true)+"\\n"+team(away,false)+h2hReport
     }
 
     private fun standingsReport(league:League, home:String, away:String):String {
