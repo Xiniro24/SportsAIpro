@@ -276,6 +276,11 @@ class MainActivity : Activity() {
         var homeTeamWins = 0
         var draws = 0
         var awayTeamWins = 0
+        var totalGoals = 0
+        var over15 = 0
+        var over25 = 0
+        var over35 = 0
+        var bothScored = 0
         var homeAtHome = 0
         var homeAtHomeWins = 0
         var homeAtHomeDraws = 0
@@ -284,7 +289,7 @@ class MainActivity : Activity() {
         var awayAtHomeWins = 0
         var awayAtHomeDraws = 0
         var awayAtHomeLosses = 0
-        out.append("Encuentros recuperados: " + games.length() + "\n")
+        out.append("Partidos recuperados: " + games.length() + "\n")
         for (i in 0 until games.length()) {
             val game = games.optJSONObject(i) ?: continue
             val hId = game.optLong("home_id", -1L)
@@ -295,24 +300,38 @@ class MainActivity : Activity() {
             val homeName = game.optString("home_team", if (hId == homeId) home else away)
             val awayName = game.optString("away_team", if (aId == awayId) away else home)
             val finished = hs >= 0 && ascore >= 0 && game.optString("status").equals("FT", true)
-            if (finished) {
+            if (finished && ((hId == homeId && aId == awayId) || (hId == awayId && aId == homeId))) {
                 played++
                 val selectedHomeScore = if (hId == homeId) hs else ascore
                 val selectedAwayScore = if (hId == homeId) ascore else hs
+                totalGoals += hs + ascore
                 if (selectedHomeScore > selectedAwayScore) homeTeamWins++ else if (selectedHomeScore == selectedAwayScore) draws++ else awayTeamWins++
+                if (hs + ascore >= 2) over15++
+                if (hs + ascore >= 3) over25++
+                if (hs + ascore >= 4) over35++
+                if (hs > 0 && ascore > 0) bothScored++
                 if (hId == homeId) {
                     homeAtHome++
                     if (hs > ascore) homeAtHomeWins++ else if (hs == ascore) homeAtHomeDraws++ else homeAtHomeLosses++
-                } else if (hId == awayId) {
+                } else {
                     awayAtHome++
                     if (hs > ascore) awayAtHomeWins++ else if (hs == ascore) awayAtHomeDraws++ else awayAtHomeLosses++
                 }
             }
             out.append(date + " · " + homeName + " " + (if (hs >= 0) hs.toString() else "-") + "-" + (if (ascore >= 0) ascore.toString() else "-") + " " + awayName + "\n")
         }
-        out.append("\nBalance global de " + home + ": " + played + " partidos · Victorias " + homeTeamWins + " · Empates " + draws + " · Derrotas " + awayTeamWins + "\n")
-        out.append("En el campo de " + home + ": " + homeAtHome + " partidos · Victorias " + homeAtHomeWins + " · Empates " + homeAtHomeDraws + " · Derrotas " + homeAtHomeLosses + "\n")
-        out.append("En el campo de " + away + ": " + awayAtHome + " partidos · Victorias " + awayAtHomeWins + " · Empates " + awayAtHomeDraws + " · Derrotas " + awayAtHomeLosses + "\n")
+        if (played == 0) {
+            out.append("No hay resultados finalizados suficientes para calcular porcentajes.\n")
+            return
+        }
+        fun pct(value: Int): String = String.format(Locale.US, "%.1f%%", value * 100.0 / played)
+        out.append("\nBALANCE GLOBAL · " + played + " partidos\n")
+        out.append(home + " gana: " + homeTeamWins + " (" + pct(homeTeamWins) + ") · Empates: " + draws + " (" + pct(draws) + ") · " + away + " gana: " + awayTeamWins + " (" + pct(awayTeamWins) + ")\n")
+        out.append("Media de goles totales: " + String.format(Locale.US, "%.2f", totalGoals.toDouble() / played) + "\n")
+        out.append("Más de 1.5 goles: " + pct(over15) + " · Más de 2.5: " + pct(over25) + " · Más de 3.5: " + pct(over35) + "\n")
+        out.append("Ambos equipos marcaron: " + pct(bothScored) + "\n")
+        out.append("\nEN EL CAMPO DE " + home.uppercase(Locale.getDefault()) + ": " + homeAtHome + " partidos · Victorias " + homeAtHomeWins + " · Empates " + homeAtHomeDraws + " · Derrotas " + homeAtHomeLosses + "\n")
+        out.append("EN EL CAMPO DE " + away.uppercase(Locale.getDefault()) + ": " + awayAtHome + " partidos · Victorias " + awayAtHomeWins + " · Empates " + awayAtHomeDraws + " · Derrotas " + awayAtHomeLosses + "\n")
     }
 
     private fun appendStandings(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
