@@ -80,7 +80,7 @@ class MainActivity : Activity() {
                         card.addView(label(fixture.home,18f,Color.WHITE,true))
                         card.addView(label("VS",11f,muted,true))
                         card.addView(label(fixture.away,18f,Color.WHITE,true))
-                        card.addView(button("ANALIZAR PARTIDO") { showAnalysis(fixture,results) })
+                        card.addView(button("ANALIZAR PARTIDO") { loadAnalysis(fixture,results,competition) })
                         resultsView.addView(card)
                     }
                 }
@@ -90,7 +90,22 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showAnalysis(fixture: PublicTeamFixture, matches: List<PublicFootballMatch>) {
+    private fun loadAnalysis(fixture: PublicTeamFixture, matches: List<PublicFootballMatch>, competition: String) {
+        status.text = "Consultando los últimos partidos reales de ambos equipos…"
+        worker.execute {
+            try {
+                val shortcut = PublicFootballData.openLigaShortcuts[competition]
+                    ?: throw IllegalStateException("El historial histórico aún no está disponible para esta competición.")
+                val recent = PublicFootballData.loadRecentTeamMatches(shortcut, fixture.home, fixture.away)
+                runOnUiThread { showAnalysis(fixture, matches, recent.first, recent.second) }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "No se pudo recuperar el historial real: " + (e.message ?: "error de conexión") }
+            }
+        }
+    }
+
+    private fun showAnalysis(fixture: PublicTeamFixture, matches: List<PublicFootballMatch>,
+                             homeRecent: List<PublicFootballMatch>, awayRecent: List<PublicFootballMatch>) {
         val h2h = PublicFootballData.headToHead(matches,fixture.home,fixture.away)
         val metrics = PublicFootballData.markets(h2h,fixture.home,fixture.away)
         val content = LinearLayout(this).apply {
@@ -100,7 +115,27 @@ class MainActivity : Activity() {
         }
         content.addView(label(fixture.home + " VS " + fixture.away,20f,lime,true))
         content.addView(label("PARTIDO · " + fixture.date,11f,muted,true))
-        content.addView(label("HISTORIAL DIRECTO · " + h2h.size + " DE 10 MÁXIMO",13f,lime,true))
+        content.addView(label("ÚLTIMOS 10 PARTIDOS · " + fixture.home,13f,lime,true))
+        if (homeRecent.isEmpty()) content.addView(label("No hay partidos históricos disponibles para este equipo.",12f,Color.YELLOW))
+        homeRecent.forEach { game ->
+            val teamIsHome = game.home.equals(fixture.home,true)
+            val teamGoals = if (teamIsHome) game.ftHome else game.ftAway
+            val rivalGoals = if (teamIsHome) game.ftAway else game.ftHome
+            val rival = if (teamIsHome) game.away else game.home
+            content.addView(label(game.date + " · " + (if(teamIsHome) "LOCAL" else "VISITANTE") +
+                " · " + fixture.home + " " + teamGoals + "-" + rivalGoals + " " + rival,12f,Color.WHITE))
+        }
+        content.addView(label("ÚLTIMOS 10 PARTIDOS · " + fixture.away,13f,lime,true))
+        if (awayRecent.isEmpty()) content.addView(label("No hay partidos históricos disponibles para este equipo.",12f,Color.YELLOW))
+        awayRecent.forEach { game ->
+            val teamIsHome = game.home.equals(fixture.away,true)
+            val teamGoals = if (teamIsHome) game.ftHome else game.ftAway
+            val rivalGoals = if (teamIsHome) game.ftAway else game.ftHome
+            val rival = if (teamIsHome) game.away else game.home
+            content.addView(label(game.date + " · " + (if(teamIsHome) "LOCAL" else "VISITANTE") +
+                " · " + fixture.away + " " + teamGoals + "-" + rivalGoals + " " + rival,12f,Color.WHITE))
+        }
+        content.addView(label("HISTORIAL DIRECTO · " + h2h.size + " EN ESTA TEMPORADA",13f,lime,true))
         if (h2h.isEmpty()) content.addView(label("No hay enfrentamientos directos disponibles en esta temporada.",12f,Color.YELLOW))
         h2h.forEach { game ->
             content.addView(label(game.date + " · " + game.home + " " + game.ftHome + "-" + game.ftAway + " " + game.away,12f,Color.WHITE))
