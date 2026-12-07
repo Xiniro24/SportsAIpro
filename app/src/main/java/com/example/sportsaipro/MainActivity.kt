@@ -25,7 +25,7 @@ class MainActivity : Activity() {
   val scroll=ScrollView(this); val page=LinearLayout(this).apply{orientation=1;setPadding(22,24,22,28);setBackgroundColor(bg)};scroll.addView(page)
   fun label(s:String,z:Float=15f,c:Int=Color.WHITE)=TextView(this).apply{text=s;textSize=z;setTextColor(c);setPadding(0,8,0,8)}
   fun heading(s:String){page.addView(label(s,19f,green))}
-  page.addView(label("SPORTSAIPRO 5.2.0",28f,green));page.addView(label("Análisis de fútbol · Fuentes públicas · Sin clave API",14f,Color.LTGRAY))
+  page.addView(label("SPORTSAIPRO 5.2.1",28f,green));page.addView(label("Análisis de fútbol · Fuentes públicas · Sin clave API",14f,Color.LTGRAY))
   heading("COMPETICIÓN");league=Spinner(this);page.addView(league);heading("PARTIDOS")
   date=EditText(this).apply{setText(today());textSize=18f;setTextColor(Color.WHITE);setPadding(14,8,14,8);setBackgroundColor(panel);isFocusable=false;isClickable=true}
   val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
@@ -40,7 +40,7 @@ class MainActivity : Activity() {
  private fun pickDate(){val d=try{SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(date.text.toString())}catch(e:Exception){null};val c=Calendar.getInstance();if(d!=null)c.time=d
   DatePickerDialog(this,{_,y,m,day->date.setText(String.format(Locale.US,"%04d-%02d-%02d",y,m+1,day));status.text="Fecha seleccionada. Pulsa cargar partidos."},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()
  }
- private fun fetch(url:String):String{var c:HttpURLConnection?=null;try{c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=18000;readTimeout=25000;setRequestProperty("User-Agent","SportsAIPro-Android/5.1.1");setRequestProperty("Accept","text/plain")};val code=c.responseCode;if(code !in 200..299)throw Exception("HTTP $code");return c.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText()}}finally{c?.disconnect()}}
+ private fun fetch(url:String):String{var c:HttpURLConnection?=null;try{c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=18000;readTimeout=25000;setRequestProperty("User-Agent","SportsAIPro-Android/5.2.1");setRequestProperty("Accept","text/plain")};val code=c.responseCode;if(code !in 200..299)throw Exception("HTTP $code");return c.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText()}}finally{c?.disconnect()}}
  private fun loadLeagueIndex(){status.text="Descargando índice de competiciones sin clave..."
   net.execute{try{val md=fetch("$base/LEAGUE_INDEX.md");val rx=Regex("^\\|\\s*`([^`]+)`\\s*\\|\\s*([^|]+)\\|",RegexOption.MULTILINE);val found=rx.findAll(md).map{League(it.groupValues[1].trim(),it.groupValues[2].trim())}.toList()
    runOnUiThread{leagues.clear();leagues.addAll(found);league.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,leagues.map{it.name});status.text="Listo · ${leagues.size} competiciones cargadas sin clave."}
@@ -75,7 +75,7 @@ class MainActivity : Activity() {
     val report=HistoricalRepository.analyze(this@MainActivity,selected.folder,g.home,g.away)
     runOnUiThread{
      status.text="Histórico consultado · ${g.home} vs ${g.away}"
-     android.app.AlertDialog.Builder(this@MainActivity).setTitle("Análisis histórico · 5.2.0").setMessage(report).setPositiveButton("CERRAR",null).show()
+     android.app.AlertDialog.Builder(this@MainActivity).setTitle("Análisis histórico · 5.2.1").setMessage(report).setPositiveButton("CERRAR",null).show()
     }
    }catch(e:Exception){
     runOnUiThread{status.text="No se pudo consultar el histórico: ${e.message}"}
