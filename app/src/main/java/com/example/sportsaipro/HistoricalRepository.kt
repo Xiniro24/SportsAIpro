@@ -187,6 +187,18 @@ object HistoricalRepository {
         }
         fun percent(hits: Int, sample: Int): String =
             if (sample == 0) "ND" else "$hits/$sample (${hits * 100 / sample}%)"
+        output.append("\n1X2 · últimos enfrentamientos directos\n")
+        if (goalRows.isEmpty()) {
+            output.append("1X2: sin marcadores completos\n")
+        } else {
+            val sample1x2 = goalRows.size
+            val wins1 = goalRows.count { it.second > it.third }
+            val draws = goalRows.count { it.second == it.third }
+            val wins2 = goalRows.count { it.second < it.third }
+            output.append("1 · Gana $homeName: " + percent(wins1, sample1x2) + "\n")
+            output.append("X · Empate: " + percent(draws, sample1x2) + "\n")
+            output.append("2 · Gana $awayName: " + percent(wins2, sample1x2) + "\n")
+        }
         output.append("\nGOLES · últimos enfrentamientos directos\n")
         if (goalRows.isEmpty()) {
             output.append("Goles: sin marcadores completos\n")
