@@ -272,12 +272,18 @@ class MainActivity : Activity() {
             out.append("Historial H2H no disponible para esta pareja de equipos.\n")
             return
         }
-        var homeGroundCount = 0
-        var homeGroundWins = 0
-        var homeGroundDraws = 0
-        var homeGroundLosses = 0
-        var homeGoalsFor = 0
-        var homeGoalsAgainst = 0
+        var played = 0
+        var homeTeamWins = 0
+        var draws = 0
+        var awayTeamWins = 0
+        var homeAtHome = 0
+        var homeAtHomeWins = 0
+        var homeAtHomeDraws = 0
+        var homeAtHomeLosses = 0
+        var awayAtHome = 0
+        var awayAtHomeWins = 0
+        var awayAtHomeDraws = 0
+        var awayAtHomeLosses = 0
         out.append("Encuentros recuperados: " + games.length() + "\n")
         for (i in 0 until games.length()) {
             val game = games.optJSONObject(i) ?: continue
@@ -288,22 +294,25 @@ class MainActivity : Activity() {
             val date = game.optString("date", "Fecha no disponible")
             val homeName = game.optString("home_team", if (hId == homeId) home else away)
             val awayName = game.optString("away_team", if (aId == awayId) away else home)
-            if (hs >= 0 && ascore >= 0 && game.optString("status").equals("FT", true)) {
+            val finished = hs >= 0 && ascore >= 0 && game.optString("status").equals("FT", true)
+            if (finished) {
+                played++
+                val selectedHomeScore = if (hId == homeId) hs else ascore
+                val selectedAwayScore = if (hId == homeId) ascore else hs
+                if (selectedHomeScore > selectedAwayScore) homeTeamWins++ else if (selectedHomeScore == selectedAwayScore) draws++ else awayTeamWins++
                 if (hId == homeId) {
-                    homeGroundCount++
-                    homeGoalsFor += hs
-                    homeGoalsAgainst += ascore
-                    if (hs > ascore) homeGroundWins++ else if (hs == ascore) homeGroundDraws++ else homeGroundLosses++
+                    homeAtHome++
+                    if (hs > ascore) homeAtHomeWins++ else if (hs == ascore) homeAtHomeDraws++ else homeAtHomeLosses++
+                } else if (hId == awayId) {
+                    awayAtHome++
+                    if (hs > ascore) awayAtHomeWins++ else if (hs == ascore) awayAtHomeDraws++ else awayAtHomeLosses++
                 }
             }
             out.append(date + " · " + homeName + " " + (if (hs >= 0) hs.toString() else "-") + "-" + (if (ascore >= 0) ascore.toString() else "-") + " " + awayName + "\n")
         }
-        out.append("\nCuando " + home + " fue local contra " + away + ": " + homeGroundCount + " partidos")
-        if (homeGroundCount > 0) {
-            out.append(" · Victorias " + homeGroundWins + " · Empates " + homeGroundDraws + " · Derrotas " + homeGroundLosses)
-            out.append(" · Goles a favor/contra " + homeGoalsFor + "/" + homeGoalsAgainst)
-        } else out.append(" · Sin enfrentamientos con esta localía en la muestra")
-        out.append("\n")
+        out.append("\nBalance global de " + home + ": " + played + " partidos · Victorias " + homeTeamWins + " · Empates " + draws + " · Derrotas " + awayTeamWins + "\n")
+        out.append("En el campo de " + home + ": " + homeAtHome + " partidos · Victorias " + homeAtHomeWins + " · Empates " + homeAtHomeDraws + " · Derrotas " + homeAtHomeLosses + "\n")
+        out.append("En el campo de " + away + ": " + awayAtHome + " partidos · Victorias " + awayAtHomeWins + " · Empates " + awayAtHomeDraws + " · Derrotas " + awayAtHomeLosses + "\n")
     }
 
     private fun appendStandings(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
