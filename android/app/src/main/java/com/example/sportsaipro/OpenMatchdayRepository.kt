@@ -146,12 +146,12 @@ object OpenMatchdayRepository {
 
     private fun canonicalTeam(value:String):String {
         var name=java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\\\p{Mn}+"),"").lowercase(Locale.ROOT)
-            .replace(Regex("\\\\s*/\\\\s*[a-z]{2,3}$"),"")
+            .replace(Regex("\\p{Mn}+"),"").lowercase(Locale.ROOT)
+            .replace(Regex("\\s*/\\s*[a-z]{2,3}$"),"")
             .replace("&"," and ").replace(Regex("[^a-z0-9 ]")," ")
-            .replace(Regex("\\\\b(fc|cf|afc|sc|cd|ud|rcd|ac|as)\\\\b")," ")
-            .replace(Regex("\\\\b(de|del|the)\\\\b")," ")
-            .replace(Regex("\\\\s+")," ").trim()
+            .replace(Regex("\\b(fc|cf|afc|sc|cd|ud|rcd|ac|as)\\b")," ")
+            .replace(Regex("\\b(de|del|the)\\b")," ")
+            .replace(Regex("\\s+")," ").trim()
         val aliases=mapOf(
             "sport lisboa e benfica" to "benfica",
             "sl benfica" to "benfica",
@@ -178,7 +178,7 @@ object OpenMatchdayRepository {
 
     private fun parseEngSoccerCsv(csv:String):List<JSONObject> {
         if(csv.isBlank()) return emptyList()
-        val lines=csv.replace("\\r","").split("\\n").filter { it.isNotBlank() }
+        val lines=csv.replace("\r","").split("\n").filter { it.isNotBlank() }
         if(lines.size<2) return emptyList()
         val headers=splitCsv(lines.first()).map { it.trim().trim('"').lowercase(Locale.ROOT) }
         return lines.drop(1).mapNotNull { line ->
@@ -187,8 +187,7 @@ object OpenMatchdayRepository {
                 fun cell(key:String)=v.getOrNull(headers.indexOf(key))?.trim()?.trim('"').orEmpty()
                 val season=cell("season").toIntOrNull() ?: return@mapNotNull null
                 if(season !in 2016..2025) return@mapNotNull null
-                val tier=cell("tier")
-                if(tier.isNotBlank() && tier!="1") return@mapNotNull null
+                if(cell("tier")!="1") return@mapNotNull null
                 val home=cell("home"); val away=cell("visitor")
                 val hs=cell("hgoal").toIntOrNull() ?: return@mapNotNull null
                 val ascore=cell("vgoal").toIntOrNull() ?: return@mapNotNull null
@@ -206,7 +205,7 @@ object OpenMatchdayRepository {
 
     private fun parseArgentinaCsv(csv:String):List<JSONObject> {
         if(csv.isBlank()) return emptyList()
-        val lines=csv.replace("\\r","").split("\\n").filter { it.isNotBlank() }
+        val lines=csv.replace("\r","").split("\n").filter { it.isNotBlank() }
         if(lines.size<2) return emptyList()
         val headers=splitCsv(lines.first()).map { it.trim().trim('"').lowercase(Locale.ROOT) }
         return lines.drop(1).mapNotNull { line ->
@@ -238,7 +237,7 @@ object OpenMatchdayRepository {
         val keys=root.keys()
         while(keys.hasNext()) {
             val item=root.optJSONObject(keys.next()) ?: continue
-            val score=Regex("(\\\\d+)\\\\s*X\\\\s*(\\\\d+)",RegexOption.IGNORE_CASE).find(item.optString("Result")) ?: continue
+            val score=Regex("(\\d+)\\s*X\\s*(\\d+)",RegexOption.IGNORE_CASE).find(item.optString("Result")) ?: continue
             val home=item.optString("Home").substringBefore(" / ").trim()
             val away=item.optString("Away").substringBefore(" / ").trim()
             val date=normalizeDate(item.optString("Date"))
@@ -260,9 +259,9 @@ object OpenMatchdayRepository {
         var year=seasonYear
         var lastMonth=0
         var currentDate=""
-        val datePattern=Regex("^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\\\s+([A-Z][a-z]{2})\\\\s+(\\\\d{1,2})(?:\\\\s+(\\\\d{4}))?$")
-        val fixturePattern=Regex("^(.+?)\\\\s{2,}v\\\\s{2,}(.+?)\\\\s{2,}(\\\\d+)-(\\\\d+)(?:\\\\s+\\\\([^)]*\\\\))?$")
-        raw.replace("\\r","").lines().forEach { original ->
+        val datePattern=Regex("^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\s+([A-Z][a-z]{2})\\s+(\\d{1,2})(?:\\s+(\\d{4}))?$")
+        val fixturePattern=Regex("^(.+?)\\s{2,}v\\s+(.+?)\\s{2,}(\\d+)-(\\d+)(?:\\s+\\([^)]*\\))?$")
+        raw.replace("\r","").lines().forEach { original ->
             val line=original.trim()
             val dm=datePattern.matchEntire(line)
             if(dm!=null) {
@@ -278,7 +277,7 @@ object OpenMatchdayRepository {
                     if(d!=null) SimpleDateFormat("yyyy-MM-dd",Locale.US).format(d) else ""
                 } catch (_:Exception) { "" }
             } else if(currentDate.isNotBlank() && line.isNotBlank() && !line.startsWith("#") && !line.startsWith("=") && !line.startsWith("▪")) {
-                val withoutTime=line.replace(Regex("^\\\\d{1,2}:\\\\d{2}\\\\s+"),"")
+                val withoutTime=line.replace(Regex("^\\d{1,2}:\\d{2}\\s+"),"")
                 val fm=fixturePattern.matchEntire(withoutTime)
                 if(fm!=null) {
                     val home=fm.groupValues[1].trim(); val away=fm.groupValues[2].trim()
