@@ -108,7 +108,7 @@ object PublicFootballData {
             for (i in 0 until teams.length()) {
                 val team = teams.optJSONObject(i) ?: continue
                 if (normalize(team.optString("teamName")) == normalize(name)) {
-                    found = team.optInt("teamID", -1)
+                    found = team.optInt("teamId", -1)
                     break
                 }
             }
