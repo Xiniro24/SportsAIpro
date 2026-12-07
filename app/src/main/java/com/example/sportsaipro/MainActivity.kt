@@ -73,7 +73,7 @@ class MainActivity : Activity() {
   net.execute{try{
    val tasks=leagues.map{l->leagueWorkers.submit(java.util.concurrent.Callable{gamesForLeague(l,day)})}
    val matches=tasks.flatMap{future->try{future.get()}catch(e:Exception){emptyList()}}
-    .distinctBy{"${it.date}|${it.home}|${it.away}|${it.competitionFolder}"}.sortedWith(compareBy<Game>{it.time}.thenBy{it.competitionName}.thenBy{it.home}}
+    .distinctBy{"${it.date}|${it.home}|${it.away}|${it.competitionFolder}"}.sortedWith(compareBy<Game>{it.time}.thenBy{it.competitionName}.thenBy{it.home})
    runOnUiThread{status.text="${matches.size} partidos · TODAS LAS LIGAS · $day · ${leagues.size} competiciones consultadas";if(matches.isEmpty())addText("No hay partidos publicados para esta fecha en las competiciones consultadas.");matches.forEach{addCard(it)}}
   }catch(e:Exception){runOnUiThread{status.text="Error al consultar todas las ligas: ${e.message}"}}}
  }
