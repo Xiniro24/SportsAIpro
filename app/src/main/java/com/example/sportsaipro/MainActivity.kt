@@ -2,447 +2,154 @@ package com.example.sportsaipro
 
 import android.app.Activity
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.graphics.Color
+import android.view.View
 import android.widget.*
-import org.json.JSONObject
-import org.json.JSONArray
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(10,17,31)
-    private val panel = Color.rgb(24,35,54)
-    private val green = Color.rgb(61,220,151)
-    private val network = Executors.newSingleThreadExecutor()
-    private val handler = Handler(Looper.getMainLooper())
-    private lateinit var apiKey: EditText
-    private lateinit var matchDate: EditText
-    private lateinit var output: LinearLayout
+    private val bg = Color.rgb(9,15,28)
+    private val panel = Color.rgb(22,32,49)
+    private val lime = Color.rgb(111,235,117)
+    private val muted = Color.rgb(166,181,199)
+    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var picker: Spinner
+    private lateinit var date: EditText
     private lateinit var status: TextView
-    private var autoRefresh = true
-    private val refreshTask = object : Runnable {
-        override fun run() {
-            if (autoRefresh && ::apiKey.isInitialized && apiKey.text.isNotBlank()) {
-                loadMatches(true)
-                handler.postDelayed(this, 60_000L)
-            }
-        }
-    }
+    private lateinit var resultsView: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         screen()
-        handler.postDelayed(refreshTask, 60_000L)
+        loadCompetition()
     }
 
     private fun screen() {
         val scroll = ScrollView(this)
-        val page = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22,24,22,28)
+            setPadding(18,22,18,30)
             setBackgroundColor(bg)
         }
-        scroll.addView(page)
-        fun label(value: String, size: Float = 15f, color: Int = Color.WHITE) =
-            TextView(this).apply {
-                text = value
-                textSize = size
-                setTextColor(color)
-                setPadding(0,8,0,8)
-            }
-        fun field(hintText: String, value: String = "") = EditText(this).apply {
-            hint = hintText
-            setText(value)
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.LTGRAY)
-            setSingleLine(true)
-            setPadding(14,8,14,8)
-            setBackgroundColor(panel)
+        scroll.addView(root)
+        root.addView(label("SPORTSAIPRO",28f,lime,true))
+        root.addView(label("CENTRO DE ANÁLISIS · FÚTBOL",11f,muted,true))
+        root.addView(label("COMPETICIÓN",13f,lime,true))
+        picker = Spinner(this)
+        picker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PublicFootballData.competitions.keys.toList())
+        root.addView(picker)
+        root.addView(label("FECHA DE PARTIDOS · AAAA-MM-DD",13f,lime,true))
+        date = EditText(this).apply {
+            setText(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date()))
+            setTextColor(Color.WHITE); setHintTextColor(muted); textSize = 15f
+            setPadding(14,8,14,8); setBackgroundColor(panel); singleLine = true
         }
-        fun heading(value: String) { page.addView(label(value,19f,green)) }
-
-        page.addView(label("SPORTSAIPRO 5.0.4",28f,green))
-        page.addView(label("Análisis de fútbol con datos reales de SportAPI",14f,Color.LTGRAY))
-        heading("CLAVE API SPORTAPI")
-        apiKey = field("Pega aquí tu clave sk_live_")
-        apiKey.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        apiKey.setText(getPreferences(0).getString("sportapi_key","") ?: "")
-        page.addView(apiKey)
-        page.addView(Button(this).apply {
-            text = "GUARDAR CLAVE"
-            setOnClickListener {
-                val key = apiKey.text.toString().trim()
-                if (!key.startsWith("sk_live_")) showStatus("La clave debe comenzar por sk_live_.")
-                else {
-                    getPreferences(0).edit().putString("sportapi_key",key).apply()
-                    showStatus("Clave guardada en el almacenamiento privado de la aplicación.")
-                }
-            }
-        })
-        heading("PARTIDOS")
-        matchDate = field("Fecha YYYY-MM-DD",today())
-        page.addView(matchDate)
-        page.addView(Button(this).apply {
-            text = "CARGAR PARTIDOS DE LA FECHA"
-            setOnClickListener { loadMatches(false) }
-        })
-        page.addView(Button(this).apply {
-            text = "PARTIDOS EN DIRECTO"
-            setOnClickListener { loadMatches(true) }
-        })
-        status = label("Introduce tu clave API y carga los partidos.",13f,Color.YELLOW)
-        status.setPadding(12,12,12,12)
-        status.setBackgroundColor(panel)
-        page.addView(status)
-        heading("RESULTADOS Y ANÁLISIS")
-        output = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(output)
-        page.addView(label("Fuente: SportAPI. Las estadísticas solo se muestran cuando el proveedor las devuelve. La API no ofrece cuotas de apuestas ni xG. No se presentan estimaciones como aciertos verificados. La aplicación no realiza apuestas.",12f,Color.YELLOW))
+        root.addView(date)
+        root.addView(button("CARGAR PARTIDOS") { loadCompetition() })
+        status = label("Cargando datos públicos…",13f,lime)
+        status.setPadding(12,12,12,12); status.setBackgroundColor(panel)
+        root.addView(status)
+        root.addView(label("PARTIDOS DISPONIBLES",13f,lime,true))
+        resultsView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(resultsView)
+        root.addView(label("Fuente pública sin clave ni registro. Datos actualizados diariamente; no ofrece marcadores en directo.",11f,muted))
         setContentView(scroll)
     }
 
-    private fun today(): String = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
-
-    private fun showStatus(value: String) {
-        if (::status.isInitialized) status.text = value
-    }
-
-    private fun loadMatches(liveOnly: Boolean) {
-        val key = apiKey.text.toString().trim()
-        val date = matchDate.text.toString().trim()
-        if (!key.startsWith("sk_live_")) {
-            showStatus("Falta una clave SportAPI válida. Pégala y pulsa GUARDAR CLAVE.")
-            return
-        }
-        if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
-            showStatus("Fecha no válida. Usa el formato YYYY-MM-DD.")
-            return
-        }
-        getPreferences(0).edit().putString("sportapi_key",key).apply()
-        showStatus("Conectando con SportAPI...")
-        output.removeAllViews()
-        network.execute {
+    private fun loadCompetition() {
+        val competition = picker.selectedItem?.toString() ?: return
+        val folder = PublicFootballData.competitions[competition] ?: return
+        status.text = "Descargando " + competition + "…"
+        resultsView.removeAllViews()
+        worker.execute {
             try {
-                val json = request("/fixtures/date/" + date,key)
-                val data = json.optJSONArray("data") ?: JSONArray()
-                val matches = ArrayList<JSONObject>()
-                for (i in 0 until data.length()) {
-                    val item = data.optJSONObject(i) ?: continue
-                    val live = item.optString("status").equals("LIVE",true)
-                    if (!liveOnly || live) matches.add(item)
-                }
+                val results = PublicFootballData.loadResults(folder)
+                val fixtures = PublicFootballData.loadFixtures(folder)
                 runOnUiThread {
-                    showStatus("Conexión correcta · " + matches.size + " partidos" + (if (liveOnly) " en directo" else "") + " · " + date)
-                    output.removeAllViews()
-                    if (matches.isEmpty()) {
-                        output.addView(TextView(this).apply {
-                            text = if (liveOnly) "No hay partidos marcados como LIVE en esta fecha." else "La API no devuelve partidos para esta fecha."
-                            setTextColor(Color.WHITE)
-                            setPadding(0,12,0,12)
-                        })
+                    val day = date.text.toString().trim()
+                    val matches = fixtures.filter { it.date == day }.sortedBy { it.time }
+                    status.text = competition + " · " + results.size + " resultados · " + matches.size + " partidos para " + day
+                    resultsView.removeAllViews()
+                    if (matches.isEmpty()) resultsView.addView(label("No hay partidos publicados para esta fecha.",14f,muted))
+                    matches.forEach { fixture ->
+                        val card = card()
+                        card.addView(label(fixture.time.ifBlank { "HORA NO DISPONIBLE" },11f,lime,true))
+                        card.addView(label(fixture.home,18f,Color.WHITE,true))
+                        card.addView(label("VS",11f,muted,true))
+                        card.addView(label(fixture.away,18f,Color.WHITE,true))
+                        card.addView(button("ANALIZAR PARTIDO") { showAnalysis(fixture,results) })
+                        resultsView.addView(card)
                     }
-                    matches.forEach { addMatchCard(it,key) }
                 }
             } catch (e: Exception) {
-                runOnUiThread { showStatus(errorMessage(e)) }
+                runOnUiThread { status.text = "Error al cargar los datos: " + (e.message ?: "conexión no disponible") }
             }
         }
     }
 
-    private fun request(path: String,key: String): JSONObject {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL("https://sportapi.ai/api" + path).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 15000
-                readTimeout = 20000
-                setRequestProperty("Accept","application/json")
-                setRequestProperty("X-Api-Key",key)
-                setRequestProperty("User-Agent","SportsAIPro-Android/5.0.4")
-            }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code !in 200..299) {
-                val message = try { JSONObject(body).optString("error","HTTP " + code) } catch (_: Exception) { "HTTP " + code }
-                throw Exception("SportAPI HTTP " + code + ": " + message)
-            }
-            val json = JSONObject(body)
-            if (!json.optBoolean("success",true)) throw Exception(json.optString("error","La API indicó un error."))
-            return json
-        } finally { connection?.disconnect() }
-    }
-
-    private fun addMatchCard(match: JSONObject,key: String) {
-        val home = match.optString("home_team","Local")
-        val away = match.optString("away_team","Visitante")
-        val homeScore = if (match.isNull("home_score")) "-" else match.optString("home_score")
-        val awayScore = if (match.isNull("away_score")) "-" else match.optString("away_score")
-        val league = match.optString("league_name","Competición")
-        val state = match.optString("status","Estado no disponible")
-        val minute = match.optString("minute","")
-        val id = match.optLong("id",-1L)
-        val card = LinearLayout(this).apply {
+    private fun showAnalysis(fixture: PublicTeamFixture, matches: List<PublicFootballMatch>) {
+        val h2h = PublicFootballData.headToHead(matches,fixture.home,fixture.away)
+        val metrics = PublicFootballData.markets(h2h,fixture.home,fixture.away)
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14,12,14,12)
-            setBackgroundColor(panel)
-            val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT)
-            params.setMargins(0,0,0,14)
-            layoutParams = params
+            setPadding(15,10,15,18)
+            setBackgroundColor(bg)
         }
-        card.addView(TextView(this).apply { text = league; textSize = 13f; setTextColor(green) })
-        card.addView(TextView(this).apply {
-            text = home + "  " + homeScore + " - " + awayScore + "  " + away
-            textSize = 17f
-            setTextColor(Color.WHITE)
-            setPadding(0,6,0,6)
-        })
-        card.addView(TextView(this).apply {
-            text = "Estado: " + state + (if (minute.isNotBlank() && minute != "null") " · " + minute else "")
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
-        })
-        if (id > 0) card.addView(Button(this).apply {
-            text = "VER ESTADÍSTICAS Y EVENTOS"
-            setOnClickListener { loadMatchDetail(id,home,away,key) }
-        })
-        output.addView(card)
+        content.addView(label(fixture.home + " VS " + fixture.away,20f,lime,true))
+        content.addView(label("PARTIDO · " + fixture.date,11f,muted,true))
+        content.addView(label("HISTORIAL DIRECTO · " + h2h.size + " DE 10 MÁXIMO",13f,lime,true))
+        if (h2h.isEmpty()) content.addView(label("No hay enfrentamientos directos disponibles en esta temporada.",12f,Color.YELLOW))
+        h2h.forEach { game ->
+            content.addView(label(game.date + " · " + game.home + " " + game.ftHome + "-" + game.ftAway + " " + game.away,12f,Color.WHITE))
+        }
+        content.addView(label("ANÁLISIS POR MERCADOS",13f,lime,true))
+        metrics.forEach { metric ->
+            val item = card()
+            item.addView(label(metric.title,14f,Color.WHITE,true))
+            val pct = metric.percentage?.let { String.format(Locale.US,"%.1f%%",it) } ?: "Datos insuficientes"
+            item.addView(label(pct,22f,if (metric.percentage != null) lime else Color.YELLOW,true))
+            item.addView(label("Aciertos: " + (metric.hits?.toString() ?: "-") + " · Muestra: " + metric.sample,11f,muted))
+            content.addView(item)
+        }
+        content.addView(label("CLASIFICACIÓN CALCULADA",13f,lime,true))
+        val table = standings(matches)
+        val h = table.indexOfFirst { it.name.equals(fixture.home,true) }
+        val a = table.indexOfFirst { it.name.equals(fixture.away,true) }
+        content.addView(label(fixture.home + ": " + if (h >= 0) "puesto " + (h+1) + " · " + table[h].points + " puntos" else "sin posición",12f,Color.WHITE))
+        content.addView(label(fixture.away + ": " + if (a >= 0) "puesto " + (a+1) + " · " + table[a].points + " puntos" else "sin posición",12f,Color.WHITE))
+        content.addView(label("Tabla calculada con los resultados publicados de esta temporada; no sustituye la clasificación oficial.",10f,muted))
+        val scroll = ScrollView(this).apply { addView(content) }
+        val dialog = android.app.AlertDialog.Builder(this).setView(scroll).setPositiveButton("CERRAR",null).create()
+        dialog.show()
+        dialog.window?.setLayout(resources.displayMetrics.widthPixels-36,(resources.displayMetrics.heightPixels*0.8).toInt())
     }
 
-    private fun loadMatchDetail(id: Long,home: String,away: String,key: String) {
-        showStatus("Cargando estadísticas de " + home + " - " + away + "...")
-        network.execute {
-            try {
-                val fixtureJson = request("/fixtures/" + id,key)
-                val fixture = fixtureJson.optJSONObject("fixture") ?: JSONObject()
-                val statsJson = try { request("/fixtures/" + id + "/stats",key) } catch (_: Exception) { JSONObject() }
-                val eventsJson = try { request("/fixtures/" + id + "/events",key) } catch (_: Exception) { JSONObject() }
-                val stats = statsJson.optJSONObject("data")
-                val events = eventsJson.optJSONArray("data") ?: fixture.optJSONArray("events") ?: JSONArray()
-                val homeId = fixture.optLong("home_id", -1L)
-                val awayId = fixture.optLong("away_id", -1L)
-                val leagueId = fixture.optLong("league_id", -1L)
-                val h2hJson = if (homeId > 0 && awayId > 0) {
-                    try { request("/fixtures/h2h/" + homeId + "/" + awayId, key) } catch (_: Exception) { JSONObject() }
-                } else JSONObject()
-                val standingsJson = if (leagueId > 0) {
-                    try { request("/standings/" + leagueId, key) } catch (_: Exception) { JSONObject() }
-                } else JSONObject()
-                val homeTeamJson = if (homeId > 0) try { request("/teams/" + homeId, key) } catch (_: Exception) { JSONObject() } else JSONObject()
-                val awayTeamJson = if (awayId > 0) try { request("/teams/" + awayId, key) } catch (_: Exception) { JSONObject() } else JSONObject()
-                val report = StringBuilder()
-                report.append(home + " - " + away + "\n")
-                report.append("Competición: " + fixture.optString("league_name", "No disponible") + "\n")
-                report.append("Estado: " + fixture.optString("status","No disponible") + " · Minuto: " + fixture.optString("minute","-") + "\n\n")
-                if (stats != null && statsJson.optBoolean("available",true)) {
-                    appendStats(report,"LOCAL",stats.optJSONObject("home"))
-                    appendStats(report,"VISITANTE",stats.optJSONObject("away"))
-                } else report.append("Estadísticas detalladas no disponibles para este partido.\n")
-                appendHeadToHead(report, h2hJson, homeId, awayId, home, away)
-                appendRecentForm(report, homeTeamJson, homeId, home)
-                appendRecentForm(report, awayTeamJson, awayId, away)
-                appendStandings(report, standingsJson, homeId, awayId, home, away)
-                report.append("\nEVENTOS DEL PARTIDO\n")
-                if (events.length() == 0) report.append("El proveedor no ha devuelto eventos.\n")
-                for (i in 0 until events.length()) {
-                    val event = events.optJSONObject(i) ?: continue
-                    report.append(event.optString("minute","") + " " + event.optString("event_type","Evento") + " · " + event.optString("team_side","") + " · " + event.optString("player_name","") + "\n")
-                }
-                runOnUiThread {
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle("Ficha detallada")
-                        .setMessage(report.toString())
-                        .setPositiveButton("CERRAR",null)
-                        .show()
-                    showStatus("Ficha consultada. Los campos ausentes se indican como no disponibles.")
-                }
-            } catch (e: Exception) {
-                runOnUiThread { showStatus("No se pudo cargar la ficha: " + errorMessage(e)) }
-            }
+    private data class Standing(val name:String,var points:Int=0,var gf:Int=0,var ga:Int=0)
+    private fun standings(matches:List<PublicFootballMatch>):List<Standing> {
+        val map=linkedMapOf<String,Standing>()
+        matches.filter { it.finished }.forEach { m ->
+            val h=map.getOrPut(m.home){Standing(m.home)}
+            val a=map.getOrPut(m.away){Standing(m.away)}
+            h.gf+=m.ftHome!!; h.ga+=m.ftAway!!
+            a.gf+=m.ftAway; a.ga+=m.ftHome
+            when { m.ftHome>m.ftAway -> h.points+=3; m.ftHome==m.ftAway -> {h.points++;a.points++}; else -> a.points+=3 }
         }
+        return map.values.sortedWith(compareByDescending<Standing>{it.points}.thenByDescending{it.gf-it.ga}.thenByDescending{it.gf})
     }
 
-    private fun appendHeadToHead(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
-        out.append("\nHISTORIAL ENTRE ESTOS EQUIPOS\n")
-        val games = json.optJSONArray("data")
-        if (games == null || games.length() == 0) {
-            out.append("Historial H2H no disponible para esta pareja de equipos.\n")
-            return
-        }
-        var played = 0
-        var homeTeamWins = 0
-        var draws = 0
-        var awayTeamWins = 0
-        var totalGoals = 0
-        var over15 = 0
-        var over25 = 0
-        var over35 = 0
-        var bothScored = 0
-        var homeAtHome = 0
-        var homeAtHomeWins = 0
-        var homeAtHomeDraws = 0
-        var homeAtHomeLosses = 0
-        var awayAtHome = 0
-        var awayAtHomeWins = 0
-        var awayAtHomeDraws = 0
-        var awayAtHomeLosses = 0
-        out.append("Partidos recuperados: " + games.length() + "\n")
-        for (i in 0 until games.length()) {
-            val game = games.optJSONObject(i) ?: continue
-            val hId = game.optLong("home_id", -1L)
-            val aId = game.optLong("away_id", -1L)
-            val hs = game.optInt("home_score", -1)
-            val ascore = game.optInt("away_score", -1)
-            val date = game.optString("date", "Fecha no disponible")
-            val homeName = game.optString("home_team", if (hId == homeId) home else away)
-            val awayName = game.optString("away_team", if (aId == awayId) away else home)
-            val finished = hs >= 0 && ascore >= 0 && game.optString("status").equals("FT", true)
-            if (finished && ((hId == homeId && aId == awayId) || (hId == awayId && aId == homeId))) {
-                played++
-                val selectedHomeScore = if (hId == homeId) hs else ascore
-                val selectedAwayScore = if (hId == homeId) ascore else hs
-                totalGoals += hs + ascore
-                if (selectedHomeScore > selectedAwayScore) homeTeamWins++ else if (selectedHomeScore == selectedAwayScore) draws++ else awayTeamWins++
-                if (hs + ascore >= 2) over15++
-                if (hs + ascore >= 3) over25++
-                if (hs + ascore >= 4) over35++
-                if (hs > 0 && ascore > 0) bothScored++
-                if (hId == homeId) {
-                    homeAtHome++
-                    if (hs > ascore) homeAtHomeWins++ else if (hs == ascore) homeAtHomeDraws++ else homeAtHomeLosses++
-                } else {
-                    awayAtHome++
-                    if (hs > ascore) awayAtHomeWins++ else if (hs == ascore) awayAtHomeDraws++ else awayAtHomeLosses++
-                }
-            }
-            out.append(date + " · " + homeName + " " + (if (hs >= 0) hs.toString() else "-") + "-" + (if (ascore >= 0) ascore.toString() else "-") + " " + awayName + "\n")
-        }
-        if (played == 0) {
-            out.append("No hay resultados finalizados suficientes para calcular porcentajes.\n")
-            return
-        }
-        fun pct(value: Int): String = String.format(Locale.US, "%.1f%%", value * 100.0 / played)
-        out.append("\nBALANCE GLOBAL · " + played + " partidos\n")
-        out.append(home + " gana: " + homeTeamWins + " (" + pct(homeTeamWins) + ") · Empates: " + draws + " (" + pct(draws) + ") · " + away + " gana: " + awayTeamWins + " (" + pct(awayTeamWins) + ")\n")
-        out.append("Media de goles totales: " + String.format(Locale.US, "%.2f", totalGoals.toDouble() / played) + "\n")
-        out.append("Más de 1.5 goles: " + pct(over15) + " · Más de 2.5: " + pct(over25) + " · Más de 3.5: " + pct(over35) + "\n")
-        out.append("Ambos equipos marcaron: " + pct(bothScored) + "\n")
-        out.append("\nEN EL CAMPO DE " + home.uppercase(Locale.getDefault()) + ": " + homeAtHome + " partidos · Victorias " + homeAtHomeWins + " · Empates " + homeAtHomeDraws + " · Derrotas " + homeAtHomeLosses + "\n")
-        out.append("EN EL CAMPO DE " + away.uppercase(Locale.getDefault()) + ": " + awayAtHome + " partidos · Victorias " + awayAtHomeWins + " · Empates " + awayAtHomeDraws + " · Derrotas " + awayAtHomeLosses + "\n")
+    private fun card()=LinearLayout(this).apply {
+        orientation=LinearLayout.VERTICAL; setPadding(14,12,14,12); setBackgroundColor(panel)
+        layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,10)}
     }
-
-    private fun appendRecentForm(out: StringBuilder, teamJson: JSONObject, teamId: Long, teamName: String) {
-        out.append("\nÚLTIMOS PARTIDOS · " + teamName + "\n")
-        val games = teamJson.optJSONArray("matches") ?: teamJson.optJSONArray("results")
-        if (games == null || games.length() == 0) {
-            out.append("Forma reciente no disponible en SportAPI para este equipo.\n")
-            return
-        }
-        var played = 0
-        var wins = 0
-        var draws = 0
-        var losses = 0
-        var goalsFor = 0
-        var goalsAgainst = 0
-        val form = StringBuilder()
-        for (i in 0 until games.length()) {
-            val game = games.optJSONObject(i) ?: continue
-            val status = game.optString("status", "")
-            val hs = game.optInt("home_score", -1)
-            val ascore = game.optInt("away_score", -1)
-            if (hs < 0 || ascore < 0 || !(status.equals("FT", true) || status.equals("AET", true) || status.equals("PENS", true))) continue
-            val hId = game.optLong("home_id", -1L)
-            val aId = game.optLong("away_id", -1L)
-            val homeName = game.optString("home_team", "")
-            val awayName = game.optString("away_team", "")
-            val isHome = if (hId > 0) hId == teamId else homeName.equals(teamName, true)
-            val isAway = if (aId > 0) aId == teamId else awayName.equals(teamName, true)
-            if (!isHome && !isAway) continue
-            played++
-            val gf = if (isHome) hs else ascore
-            val ga = if (isHome) ascore else hs
-            goalsFor += gf
-            goalsAgainst += ga
-            val outcome = if (gf > ga) { wins++; "V" } else if (gf == ga) { draws++; "E" } else { losses++; "D" }
-            form.append(outcome)
-            if (played >= 5) break
-        }
-        if (played == 0) {
-            out.append("No hay resultados finalizados suficientes para calcular la forma.\n")
-            return
-        }
-        out.append("Muestra: " + played + " partidos · Forma: " + form.toString() + "\n")
-        out.append("Victorias: " + wins + " · Empates: " + draws + " · Derrotas: " + losses + "\n")
-        out.append("Goles a favor: " + goalsFor + " · En contra: " + goalsAgainst + " · Media a favor: " + String.format(Locale.US, "%.2f", goalsFor.toDouble() / played) + "\n")
+    private fun label(value:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply {
+        text=value; textSize=size; setTextColor(color); if(bold)setTypeface(null,android.graphics.Typeface.BOLD)
+        setPadding(0,4,0,4)
     }
-
-    private fun appendStandings(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
-        out.append("\nCLASIFICACIÓN ACTUAL\n")
-        val rows = json.optJSONArray("data")
-        if (rows == null || rows.length() == 0) {
-            out.append("Clasificación no disponible para esta competición o temporada.\n")
-            return
-        }
-        var foundHome = false
-        var foundAway = false
-        for (i in 0 until rows.length()) {
-            val row = rows.optJSONObject(i) ?: continue
-            val team = row.optJSONObject("team") ?: continue
-            val id = team.optLong("id", -1L)
-            if (id == homeId) {
-                out.append(home + ": puesto " + row.optString("position", "-") + " · " + row.optString("points", "-") + " puntos · " + row.optString("played", "-") + " partidos\n")
-                foundHome = true
-            }
-            if (id == awayId) {
-                out.append(away + ": puesto " + row.optString("position", "-") + " · " + row.optString("points", "-") + " puntos · " + row.optString("played", "-") + " partidos\n")
-                foundAway = true
-            }
-        }
-        if (!foundHome) out.append(home + ": sin posición disponible en esta tabla.\n")
-        if (!foundAway) out.append(away + ": sin posición disponible en esta tabla.\n")
+    private fun button(value:String,action:()->Unit)=Button(this).apply {
+        text=value; setTextColor(bg); setBackgroundColor(lime); setOnClickListener{action()}
     }
-
-    private fun appendStats(out: StringBuilder,title: String,data: JSONObject?) {
-        out.append(title + "\n")
-        if (data == null) {
-            out.append("Sin datos disponibles.\n")
-            return
-        }
-        val fields = listOf(
-            "shots" to "Tiros","shots_on_target" to "Tiros a puerta",
-            "shots_off_target" to "Tiros fuera","fouls" to "Faltas",
-            "total_passes" to "Pases","pass_accuracy" to "Precisión de pase %",
-            "tackles" to "Entradas","tackle_success" to "Entradas ganadas %",
-            "saves" to "Paradas","yellow_cards" to "Tarjetas amarillas"
-        )
-        fields.forEach { pair ->
-            if (!data.isNull(pair.first)) out.append(pair.second + ": " + data.opt(pair.first) + "\n")
-        }
-        out.append("\n")
-    }
-
-    private fun errorMessage(e: Exception): String {
-        val message = e.message ?: "Error de conexión"
-        return when {
-            message.contains("HTTP 401") -> "Clave API incorrecta o revocada (401). Genera una nueva en SportAPI."
-            message.contains("HTTP 429") -> "Límite de peticiones SportAPI alcanzado (429). Espera al reinicio."
-            message.contains("Unable to resolve host",true) -> "No se puede resolver sportapi.ai. Comprueba Internet o DNS."
-            message.contains("failed to connect",true) || message.contains("timeout",true) -> "No se pudo conectar con sportapi.ai. Comprueba la red e inténtalo de nuevo."
-            else -> message
-        }
-    }
-
-    override fun onDestroy() {
-        autoRefresh = false
-        handler.removeCallbacks(refreshTask)
-        network.shutdownNow()
-        super.onDestroy()
-    }
+    override fun onDestroy(){worker.shutdownNow();super.onDestroy()}
 }
