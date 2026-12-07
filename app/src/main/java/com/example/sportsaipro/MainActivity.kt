@@ -301,13 +301,31 @@ class MainActivity : Activity() {
     }
 
     private fun appendHeadToHead(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
-        out.append("\nHISTORIAL ENTRE ESTOS EQUIPOS\n")
+        out.append("\nHISTORIAL DIRECTO · ÚLTIMOS 10 ENFRENTAMIENTOS\n")
         val games = json.optJSONArray("data")
         if (games == null || games.length() == 0) {
-            out.append(json.optString("h2h_error", "La fuente no ha devuelto enfrentamientos directos.") + "\n")
+            out.append(json.optString("h2h_error", "SportAPI no ha devuelto enfrentamientos directos para estos equipos.") + "\n")
             return
         }
-        var played = 0
+        val directGames = ArrayList<JSONObject>()
+        for (i in 0 until games.length()) {
+            val game = games.optJSONObject(i) ?: continue
+            val hId = game.optLong("home_id", -1L)
+            val aId = game.optLong("away_id", -1L)
+            val hs = game.optInt("home_score", -1)
+            val ascore = game.optInt("away_score", -1)
+            val status = game.optString("status", "")
+            val finished = hs >= 0 && ascore >= 0 &&
+                (status.equals("FT", true) || status.equals("AET", true) || status.equals("PENS", true))
+            val isDirect = (hId == homeId && aId == awayId) || (hId == awayId && aId == homeId)
+            if (finished && isDirect) directGames.add(game)
+        }
+        directGames.sortByDescending { it.optString("date", "") }
+        val selected = directGames.take(10)
+        if (selected.isEmpty()) {
+            out.append("No hay resultados finalizados verificables en el historial devuelto por SportAPI.\n")
+            return
+        }
         var homeTeamWins = 0
         var draws = 0
         var awayTeamWins = 0
@@ -324,9 +342,8 @@ class MainActivity : Activity() {
         var awayAtHomeWins = 0
         var awayAtHomeDraws = 0
         var awayAtHomeLosses = 0
-        out.append("Partidos recuperados: " + games.length() + "\n")
-        for (i in 0 until games.length()) {
-            val game = games.optJSONObject(i) ?: continue
+        out.append("Partidos reales recuperados: " + selected.size + "\n")
+        for (game in selected) {
             val hId = game.optLong("home_id", -1L)
             val aId = game.optLong("away_id", -1L)
             val hs = game.optInt("home_score", -1)
@@ -334,33 +351,26 @@ class MainActivity : Activity() {
             val date = game.optString("date", "Fecha no disponible")
             val homeName = game.optString("home_team", if (hId == homeId) home else away)
             val awayName = game.optString("away_team", if (aId == awayId) away else home)
-            val finished = hs >= 0 && ascore >= 0 && (game.optString("status").equals("FT", true) || game.optString("status").equals("AET", true) || game.optString("status").equals("PENS", true))
-            if (finished && ((hId == homeId && aId == awayId) || (hId == awayId && aId == homeId))) {
-                played++
-                val selectedHomeScore = if (hId == homeId) hs else ascore
-                val selectedAwayScore = if (hId == homeId) ascore else hs
-                totalGoals += hs + ascore
-                if (selectedHomeScore > selectedAwayScore) homeTeamWins++ else if (selectedHomeScore == selectedAwayScore) draws++ else awayTeamWins++
-                if (hs + ascore >= 2) over15++
-                if (hs + ascore >= 3) over25++
-                if (hs + ascore >= 4) over35++
-                if (hs > 0 && ascore > 0) bothScored++
-                if (hId == homeId) {
-                    homeAtHome++
-                    if (hs > ascore) homeAtHomeWins++ else if (hs == ascore) homeAtHomeDraws++ else homeAtHomeLosses++
-                } else {
-                    awayAtHome++
-                    if (hs > ascore) awayAtHomeWins++ else if (hs == ascore) awayAtHomeDraws++ else awayAtHomeLosses++
-                }
+            out.append(date + " · " + homeName + " " + hs + "-" + ascore + " " + awayName + "\n")
+            val selectedHomeScore = if (hId == homeId) hs else ascore
+            val selectedAwayScore = if (hId == homeId) ascore else hs
+            totalGoals += hs + ascore
+            if (selectedHomeScore > selectedAwayScore) homeTeamWins++ else if (selectedHomeScore == selectedAwayScore) draws++ else awayTeamWins++
+            if (hs + ascore >= 2) over15++
+            if (hs + ascore >= 3) over25++
+            if (hs + ascore >= 4) over35++
+            if (hs > 0 && ascore > 0) bothScored++
+            if (hId == homeId) {
+                homeAtHome++
+                if (hs > ascore) homeAtHomeWins++ else if (hs == ascore) homeAtHomeDraws++ else homeAtHomeLosses++
+            } else {
+                awayAtHome++
+                if (hs > ascore) awayAtHomeWins++ else if (hs == ascore) awayAtHomeDraws++ else awayAtHomeLosses++
             }
-            out.append(date + " · " + homeName + " " + (if (hs >= 0) hs.toString() else "-") + "-" + (if (ascore >= 0) ascore.toString() else "-") + " " + awayName + "\n")
         }
-        if (played == 0) {
-            out.append("No hay resultados finalizados suficientes para calcular porcentajes.\n")
-            return
-        }
+        val played = selected.size
         fun pct(value: Int): String = String.format(Locale.US, "%.1f%%", value * 100.0 / played)
-        out.append("\nBALANCE GLOBAL · " + played + " partidos\n")
+        out.append("\nBALANCE GLOBAL · " + played + " PARTIDOS DIRECTOS\n")
         out.append(home + " gana: " + homeTeamWins + " (" + pct(homeTeamWins) + ") · Empates: " + draws + " (" + pct(draws) + ") · " + away + " gana: " + awayTeamWins + " (" + pct(awayTeamWins) + ")\n")
         out.append("Media de goles totales: " + String.format(Locale.US, "%.2f", totalGoals.toDouble() / played) + "\n")
         out.append("Más de 1.5 goles: " + pct(over15) + " · Más de 2.5: " + pct(over25) + " · Más de 3.5: " + pct(over35) + "\n")
