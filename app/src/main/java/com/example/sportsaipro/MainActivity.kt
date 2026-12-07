@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         }
         fun heading(value: String) { page.addView(label(value,19f,green)) }
 
-        page.addView(label("SPORTSAIPRO 5.0.4",28f,green))
+        page.addView(label("SPORTSAIPRO 5.0.6",28f,green))
         page.addView(label("Análisis de fútbol con datos reales de SportAPI",14f,Color.LTGRAY))
         heading("CLAVE API SPORTAPI")
         apiKey = field("Pega aquí tu clave sk_live_")
@@ -196,7 +196,7 @@ class MainActivity : Activity() {
                 readTimeout = 20000
                 setRequestProperty("Accept","application/json")
                 setRequestProperty("X-Api-Key",key)
-                setRequestProperty("User-Agent","SportsAIPro-Android/5.0.4")
+                setRequestProperty("User-Agent","SportsAIPro-Android/5.0.6")
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -242,12 +242,12 @@ class MainActivity : Activity() {
         })
         if (id > 0) card.addView(Button(this).apply {
             text = "VER ESTADÍSTICAS Y EVENTOS"
-            setOnClickListener { loadMatchDetail(id,home,away,key) }
+            setOnClickListener { loadMatchDetail(id,home,away,key,match.optLong("home_id",-1L),match.optLong("away_id",-1L),match.optLong("league_id",-1L)) }
         })
         output.addView(card)
     }
 
-    private fun loadMatchDetail(id: Long,home: String,away: String,key: String) {
+    private fun loadMatchDetail(id: Long,home: String,away: String,key: String,selectedHomeId: Long,selectedAwayId: Long,selectedLeagueId: Long) {
         showStatus("Cargando estadísticas de " + home + " - " + away + "...")
         network.execute {
             try {
@@ -257,11 +257,11 @@ class MainActivity : Activity() {
                 val eventsJson = try { request("/fixtures/" + id + "/events",key) } catch (_: Exception) { JSONObject() }
                 val stats = statsJson.optJSONObject("data")
                 val events = eventsJson.optJSONArray("data") ?: fixture.optJSONArray("events") ?: JSONArray()
-                val homeId = fixture.optLong("home_id", -1L)
-                val awayId = fixture.optLong("away_id", -1L)
-                val leagueId = fixture.optLong("league_id", -1L)
+                val homeId = fixture.optLong("home_id", selectedHomeId).let { if (it > 0) it else selectedHomeId }
+                val awayId = fixture.optLong("away_id", selectedAwayId).let { if (it > 0) it else selectedAwayId }
+                val leagueId = fixture.optLong("league_id", selectedLeagueId).let { if (it > 0) it else selectedLeagueId }
                 val h2hJson = if (homeId > 0 && awayId > 0) {
-                    try { request("/fixtures/h2h/" + homeId + "/" + awayId, key) } catch (_: Exception) { JSONObject() }
+                    try { request("/fixtures/h2h/" + homeId + "/" + awayId, key) } catch (e: Exception) { JSONObject().put("h2h_error", errorMessage(e)) }
                 } else JSONObject()
                 val standingsJson = if (leagueId > 0) {
                     try { request("/standings/" + leagueId, key) } catch (_: Exception) { JSONObject() }
@@ -304,7 +304,7 @@ class MainActivity : Activity() {
         out.append("\nHISTORIAL ENTRE ESTOS EQUIPOS\n")
         val games = json.optJSONArray("data")
         if (games == null || games.length() == 0) {
-            out.append("Historial H2H no disponible para esta pareja de equipos.\n")
+            out.append(json.optString("h2h_error", "La fuente no ha devuelto enfrentamientos directos.") + "\n")
             return
         }
         var played = 0
@@ -334,7 +334,7 @@ class MainActivity : Activity() {
             val date = game.optString("date", "Fecha no disponible")
             val homeName = game.optString("home_team", if (hId == homeId) home else away)
             val awayName = game.optString("away_team", if (aId == awayId) away else home)
-            val finished = hs >= 0 && ascore >= 0 && game.optString("status").equals("FT", true)
+            val finished = hs >= 0 && ascore >= 0 && (game.optString("status").equals("FT", true) || game.optString("status").equals("AET", true) || game.optString("status").equals("PENS", true))
             if (finished && ((hId == homeId && aId == awayId) || (hId == awayId && aId == homeId))) {
                 played++
                 val selectedHomeScore = if (hId == homeId) hs else ascore
