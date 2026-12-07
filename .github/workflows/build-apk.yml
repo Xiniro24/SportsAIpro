@@ -1,4 +1,4 @@
-name: SportsAIPro 5.0.6 - Compilar APK
+name: SportsAIPro 5.1.1 - Compilar APK
 
 on:
   workflow_dispatch:
@@ -37,12 +37,12 @@ jobs:
           set -eux
           test -s app/build/outputs/apk/debug/app-debug.apk
           mkdir -p artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk artifacts/SportsAIPro-5.0.6-debug.apk
-          ls -lh artifacts/SportsAIPro-5.0.6-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/SportsAIPro-5.1.1-debug.apk
+          ls -lh artifacts/SportsAIPro-5.1.1-debug.apk
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: SportsAIPro-5.0.6-APK
-          path: artifacts/SportsAIPro-5.0.6-debug.apk
+          name: SportsAIPro-5.1.1-APK
+          path: artifacts/SportsAIPro-5.1.1-debug.apk
           if-no-files-found: error
           retention-days: 30
