@@ -127,7 +127,7 @@ object OpenMatchdayRepository {
     }
 
     private fun standingsReport(league:League, home:String, away:String):String {
-        val played=parse(download("\${BASE}/\${league.folder}/results_2627.csv"))
+        val played=parse(download("${BASE}/${league.folder}/results_2627.csv"))
             .filter { !it.isNull("home_score") && !it.isNull("away_score") }
         if(played.isEmpty()) return "CLASIFICACIÓN ACTUAL\nSin datos de clasificación publicados.\n"
         data class TeamRow(var played:Int=0,var won:Int=0,var drawn:Int=0,var lost:Int=0,var gf:Int=0,var ga:Int=0,var points:Int=0)
@@ -147,9 +147,9 @@ object OpenMatchdayRepository {
             val pos=ordered.indexOfFirst { it.key.equals(team,true) }
             if(pos<0) return "$team: sin posición publicada"
             val row=ordered[pos].value
-            return "\${pos+1}º · $team · \${row.points} pts · \${row.played} PJ · DG \${row.gf-row.ga}"
+            return "${pos+1}º · $team · ${row.points} pts · ${row.played} PJ · DG ${row.gf-row.ga}"
         }
-        return "CLASIFICACIÓN ACTUAL · \${league.name}\n\${line(home)}\n\${line(away)}\n" +
+        return "CLASIFICACIÓN ACTUAL · ${league.name}\n${line(home)}\n${line(away)}\n" +
             "Tabla calculada con resultados publicados; desempate por diferencia de goles y goles a favor.\n\n"
     }
 
@@ -314,7 +314,7 @@ object OpenMatchdayRepository {
         out.append("El CSV no facilita el nombre exacto del estadio; se identifica el campo por el equipo que figura como local.\\n")
         out.append("Partidos incluidos:\\n")
         rows.forEach { r ->
-            out.append("\${r.optString("datetime").take(10)} · \${r.optString("home_team")} \${r.optInt("home_score")}-\${r.optInt("away_score")} \${r.optString("away_team")}\\n")
+            out.append("${r.optString("datetime").take(10)} · ${r.optString("home_team")} ${r.optInt("home_score")}-${r.optInt("away_score")} ${r.optString("away_team")}\\n")
         }
         out.append("\\nMétodo: solo partidos $home (local) contra $away (visitante). Se excluyen expresamente los $away–$home. Frecuencias históricas, no predicciones ni garantías. Fuente: Open-Matchday.")
         return out.toString()
