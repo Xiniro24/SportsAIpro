@@ -342,7 +342,7 @@ object OpenMatchdayRepository {
                 "Se mantiene el orden local/visitante seleccionado; no se mezclan los partidos con la localía invertida.\n"+
                 "Cobertura: diez temporadas anteriores (2016–2025) más resultados publicados de 2026/27. La cobertura real se muestra según los partidos que se hayan podido recuperar.\n"
         }
-        return "FRECUENCIAS HISTÓRICAS · ${league.name}\nFuente: Open-Matchday · temporada 2026/27\nNo son probabilidades futuras ni garantía.\n\n"+
+        return "FRECUENCIAS HISTÓRICAS · ${league.name}\nCobertura: temporadas 2016–2025 y resultados publicados de 2026/27.\nFuentes: James P. Curley / engsoccerdata (uso no comercial), futbol-argentino-data (CC BY-SA 4.0), BrazilianFootball/Data (MIT), OpenFootball (CC0) y Open-Matchday.\nNo son probabilidades futuras ni garantía.\n\n"+
             team(home,true)+"\n"+team(away,false)+h2hReport
     }
 
