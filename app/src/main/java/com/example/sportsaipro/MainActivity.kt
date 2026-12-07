@@ -242,7 +242,7 @@ class MainActivity : Activity() {
                 if (stats != null && statsJson.optBoolean("available",true)) {
                     appendStats(report,"LOCAL",stats.optJSONObject("home"))
                     appendStats(report,"VISITANTE",stats.optJSONObject("away"))
-                } else report.append("Estadísticas detalladas no disponibles para este partido.\\n")
+                } else report.append("Estadísticas detalladas no disponibles para este partido.\n")
                 appendHeadToHead(report, h2hJson, homeId, awayId, home, away)
                 appendStandings(report, standingsJson, homeId, awayId, home, away)
                 report.append("\nEVENTOS DEL PARTIDO\n")
@@ -266,10 +266,10 @@ class MainActivity : Activity() {
     }
 
     private fun appendHeadToHead(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
-        out.append("\\nHISTORIAL ENTRE ESTOS EQUIPOS\\n")
+        out.append("\nHISTORIAL ENTRE ESTOS EQUIPOS\n")
         val games = json.optJSONArray("data")
         if (games == null || games.length() == 0) {
-            out.append("Historial H2H no disponible para esta pareja de equipos.\\n")
+            out.append("Historial H2H no disponible para esta pareja de equipos.\n")
             return
         }
         var homeGroundCount = 0
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
         var homeGroundLosses = 0
         var homeGoalsFor = 0
         var homeGoalsAgainst = 0
-        out.append("Encuentros recuperados: " + games.length() + "\\n")
+        out.append("Encuentros recuperados: " + games.length() + "\n")
         for (i in 0 until games.length()) {
             val game = games.optJSONObject(i) ?: continue
             val hId = game.optLong("home_id", -1L)
@@ -296,21 +296,21 @@ class MainActivity : Activity() {
                     if (hs > ascore) homeGroundWins++ else if (hs == ascore) homeGroundDraws++ else homeGroundLosses++
                 }
             }
-            out.append(date + " · " + homeName + " " + (if (hs >= 0) hs.toString() else "-") + "-" + (if (ascore >= 0) ascore.toString() else "-") + " " + awayName + "\\n")
+            out.append(date + " · " + homeName + " " + (if (hs >= 0) hs.toString() else "-") + "-" + (if (ascore >= 0) ascore.toString() else "-") + " " + awayName + "\n")
         }
-        out.append("\\nCuando " + home + " fue local contra " + away + ": " + homeGroundCount + " partidos")
+        out.append("\nCuando " + home + " fue local contra " + away + ": " + homeGroundCount + " partidos")
         if (homeGroundCount > 0) {
             out.append(" · Victorias " + homeGroundWins + " · Empates " + homeGroundDraws + " · Derrotas " + homeGroundLosses)
             out.append(" · Goles a favor/contra " + homeGoalsFor + "/" + homeGoalsAgainst)
         } else out.append(" · Sin enfrentamientos con esta localía en la muestra")
-        out.append("\\n")
+        out.append("\n")
     }
 
     private fun appendStandings(out: StringBuilder, json: JSONObject, homeId: Long, awayId: Long, home: String, away: String) {
-        out.append("\\nCLASIFICACIÓN ACTUAL\\n")
+        out.append("\nCLASIFICACIÓN ACTUAL\n")
         val rows = json.optJSONArray("data")
         if (rows == null || rows.length() == 0) {
-            out.append("Clasificación no disponible para esta competición o temporada.\\n")
+            out.append("Clasificación no disponible para esta competición o temporada.\n")
             return
         }
         var foundHome = false
@@ -320,16 +320,16 @@ class MainActivity : Activity() {
             val team = row.optJSONObject("team") ?: continue
             val id = team.optLong("id", -1L)
             if (id == homeId) {
-                out.append(home + ": puesto " + row.optString("position", "-") + " · " + row.optString("points", "-") + " puntos · " + row.optString("played", "-") + " partidos\\n")
+                out.append(home + ": puesto " + row.optString("position", "-") + " · " + row.optString("points", "-") + " puntos · " + row.optString("played", "-") + " partidos\n")
                 foundHome = true
             }
             if (id == awayId) {
-                out.append(away + ": puesto " + row.optString("position", "-") + " · " + row.optString("points", "-") + " puntos · " + row.optString("played", "-") + " partidos\\n")
+                out.append(away + ": puesto " + row.optString("position", "-") + " · " + row.optString("points", "-") + " puntos · " + row.optString("played", "-") + " partidos\n")
                 foundAway = true
             }
         }
-        if (!foundHome) out.append(home + ": sin posición disponible en esta tabla.\\n")
-        if (!foundAway) out.append(away + ": sin posición disponible en esta tabla.\\n")
+        if (!foundHome) out.append(home + ": sin posición disponible en esta tabla.\n")
+        if (!foundAway) out.append(away + ": sin posición disponible en esta tabla.\n")
     }
 
     private fun appendStats(out: StringBuilder,title: String,data: JSONObject?) {
