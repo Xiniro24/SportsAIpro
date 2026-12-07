@@ -38,11 +38,11 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           mkdir -p artifacts
           cp app/build/outputs/apk/debug/app-debug.apk artifacts/SportsAIPro-5.2.2-debug.apk
-          ls -lh artifacts/SportsAIPro-5.2.1-debug.apk
+          ls -lh artifacts/SportsAIPro-5.2.2-debug.apk
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: SportsAIPro-5.2.2-APK
-          path: artifacts/SportsAIPro-5.2.1-debug.apk
+          path: artifacts/SportsAIPro-5.2.2-debug.apk
           if-no-files-found: error
           retention-days: 30
