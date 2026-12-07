@@ -104,42 +104,70 @@ object PublicFootballData {
         }.filter { it.finished }.sortedByDescending { it.date }.take(10)
     }
 
-    fun markets(h2h: List<PublicFootballMatch>): List<MarketMetric> {
+    fun markets(h2h: List<PublicFootballMatch>, selectedHome: String, selectedAway: String): List<MarketMetric> {
         val played = h2h.filter { it.finished }
-        if (played.isEmpty()) return listOf(
-            MarketMetric("Resultado 1X2", 0, null, null, "Datos insuficientes"),
-            MarketMetric("Más/Menos goles", 0, null, null, "Datos insuficientes"),
-            MarketMetric("Ambos marcan", 0, null, null, "Datos insuficientes"),
-            MarketMetric("Córners", 0, null, null, "Datos insuficientes"),
-            MarketMetric("Tarjetas", 0, null, null, "Datos insuficientes"),
-            MarketMetric("Descanso", 0, null, null, "Datos insuficientes")
-        )
-        fun metric(title: String, values: List<Boolean>, note: String = ""): MarketMetric =
-            if (values.isEmpty()) MarketMetric(title, 0, null, null, "Datos insuficientes")
-            else {
-                val hits = values.count { it }
-                MarketMetric(title, values.size, hits, hits * 100.0 / values.size, note)
-            }
-        val goals = played.map { it.ftHome!! + it.ftAway!! }
-        val corners = played.mapNotNull { m -> if (m.homeCorners != null && m.awayCorners != null) m.homeCorners + m.awayCorners else null }
-        val cards = played.mapNotNull { m ->
-            if (m.homeYellow != null && m.awayYellow != null && m.homeRed != null && m.awayRed != null)
-                m.homeYellow + m.awayYellow + m.homeRed + m.awayRed else null
+        fun metric(title: String, values: List<Boolean>): MarketMetric {
+            if (values.isEmpty()) return MarketMetric(title, 0, null, null, "Datos insuficientes")
+            val hits = values.count { it }
+            return MarketMetric(title, values.size, hits, hits * 100.0 / values.size, "")
         }
+        fun goalsFor(team: String): List<Int> = played.mapNotNull { m ->
+            when {
+                normalize(m.home) == normalize(team) -> m.ftHome
+                normalize(m.away) == normalize(team) -> m.ftAway
+                else -> null
+            }
+        }
+        val homeGoals = goalsFor(selectedHome)
+        val awayGoals = goalsFor(selectedAway)
+        val totals = played.map { it.ftHome!! + it.ftAway!! }
+        val homeCorners = played.mapNotNull { m -> if (normalize(m.home) == normalize(selectedHome)) m.homeCorners else if (normalize(m.away) == normalize(selectedHome)) m.awayCorners else null }
+        val awayCorners = played.mapNotNull { m -> if (normalize(m.home) == normalize(selectedAway)) m.homeCorners else if (normalize(m.away) == normalize(selectedAway)) m.awayCorners else null }
+        val corners = played.mapNotNull { m -> if (m.homeCorners != null && m.awayCorners != null) m.homeCorners + m.awayCorners else null }
+        val cards = played.mapNotNull { m -> if (m.homeYellow != null && m.awayYellow != null && m.homeRed != null && m.awayRed != null) m.homeYellow + m.awayYellow + m.homeRed + m.awayRed else null }
         val ht = played.filter { it.htHome != null && it.htAway != null }
+        fun htWins(team: String) = ht.map { m ->
+            val gf = if (normalize(m.home) == normalize(team)) m.htHome!! else m.htAway!!
+            val ga = if (normalize(m.home) == normalize(team)) m.htAway!! else m.htHome!!
+            gf > ga
+        }
+        val homeWins = played.map { m ->
+            val gf = if (normalize(m.home) == normalize(selectedHome)) m.ftHome!! else m.ftAway!!
+            val ga = if (normalize(m.home) == normalize(selectedHome)) m.ftAway!! else m.ftHome!!
+            gf > ga
+        }
+        val draws = played.map { it.ftHome == it.ftAway }
+        val awayWins = homeWins.indices.map { !homeWins[it] && !draws[it] }
         return listOf(
-            metric("Victoria equipo local (en cada H2H)", played.map { it.ftHome!! > it.ftAway!! }),
-            metric("Empate (en cada H2H)", played.map { it.ftHome == it.ftAway }),
-            metric("Victoria equipo visitante (en cada H2H)", played.map { it.ftHome!! < it.ftAway!! }),
-            metric("Más de 1,5 goles", goals.map { it > 1 }),
-            metric("Más de 2,5 goles", goals.map { it > 2 }),
-            metric("Más de 3,5 goles", goals.map { it > 3 }),
-            metric("Ambos equipos marcan", played.map { it.ftHome!! > 0 && it.ftAway!! > 0 }),
-            metric("Más de 8,5 córners", corners.map { it > 8 }),
-            metric("Más de 9,5 córners", corners.map { it > 9 }),
+            metric("$selectedHome gana (1)", homeWins),
+            metric("Empate (X)", draws),
+            metric("$selectedAway gana (2)", awayWins),
+            metric("Doble oportunidad 1X", homeWins.indices.map { homeWins[it] || draws[it] }),
+            metric("Doble oportunidad X2", awayWins.indices.map { awayWins[it] || draws[it] }),
+            metric("Doble oportunidad 12", homeWins.indices.map { homeWins[it] || awayWins[it] }),
+            metric("Más de 0,5 goles", totals.map { it > 0 }),
+            metric("Más de 1,5 goles", totals.map { it > 1 }),
+            metric("Más de 2,5 goles", totals.map { it > 2 }),
+            metric("Más de 3,5 goles", totals.map { it > 3 }),
+            metric("Menos de 2,5 goles", totals.map { it < 3 }),
+            metric("Menos de 3,5 goles", totals.map { it < 4 }),
+            metric("Ambos marcan - Sí", played.map { it.ftHome!! > 0 && it.ftAway!! > 0 }),
+            metric("Ambos marcan - No", played.map { it.ftHome!! == 0 || it.ftAway!! == 0 }),
+            metric("$selectedHome más de 0,5 goles", homeGoals.map { it > 0 }),
+            metric("$selectedHome más de 1,5 goles", homeGoals.map { it > 1 }),
+            metric("$selectedAway más de 0,5 goles", awayGoals.map { it > 0 }),
+            metric("$selectedAway más de 1,5 goles", awayGoals.map { it > 1 }),
+            metric("Descanso: gana $selectedHome", htWins(selectedHome)),
+            metric("Descanso: gana $selectedAway", htWins(selectedAway)),
+            metric("Descanso: empate", ht.map { it.htHome == it.htAway }),
+            metric("Más de 7,5 córners totales", corners.map { it > 7 }),
+            metric("Más de 8,5 córners totales", corners.map { it > 8 }),
+            metric("Más de 9,5 córners totales", corners.map { it > 9 }),
+            metric("$selectedHome más de 3,5 córners", homeCorners.map { it > 3 }),
+            metric("$selectedAway más de 3,5 córners", awayCorners.map { it > 3 }),
+            metric("Más de 2,5 tarjetas", cards.map { it > 2 }),
             metric("Más de 3,5 tarjetas", cards.map { it > 3 }),
-            metric("Más de 4,5 tarjetas", cards.map { it > 4 }),
-            metric("Descanso: empate", ht.map { it.htHome == it.htAway })
+            metric("Más de 4,5 tarjetas", cards.map { it > 4 })
         )
     }
 
